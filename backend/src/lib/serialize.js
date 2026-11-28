@@ -282,14 +282,45 @@ export function serializeMessage(row) {
   };
 }
 
-export function serializeRating(row) {
+export function serializeRaterProfile(row) {
   if (!row) return null;
+  const base = {
+    id: row.id,
+    role: row.role,
+    name: row.name || '',
+    farmName: row.farm_name || null,
+    avatarUrl: row.avatar_url || null,
+    verificationStatus: row.verification_status || null,
+    organizationName: row.organization_name || null,
+    municipality: row.municipality || null,
+    lastActiveAt: row.last_active_at || null,
+  };
+  if (row.role === 'stakeholder') {
+    return {
+      ...base,
+      organizationType: row.organization_type || null,
+      contactPerson: row.contact_person || null,
+      barangay: row.barangay || null,
+      address: row.address || null,
+      contactNumber: row.contact_number || null,
+      organizationDescription: row.organization_description || null,
+      partnershipDescription: row.partnership_description || null,
+    };
+  }
+  return base;
+}
+
+export function serializeRating(row, extra = {}) {
+  if (!row) return null;
+  const { rater = null, productName = null } = extra;
   return {
     id: row.id,
     farmerId: row.farmer_id,
     productId: row.product_id_snapshot || null,
+    ...(productName ? { productName } : {}),
     raterId: row.rater_id,
     raterRole: row.rater_role,
+    ...(rater ? { rater } : {}),
     orderId: row.order_id,
     rating: row.rating,
     comment: row.comment || '',

@@ -1,20 +1,93 @@
 .buyer-dashboard-page .buyer-nearby-section {
   container-type: inline-size;
   margin-top: 24px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  letter-spacing: 0;
+  font-family: var(--font-ui);
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.buyer-dashboard-page .buyer-nearby-section button,
+.buyer-dashboard-page .buyer-nearby-section select {
+  font-family: inherit;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .buyer-section-heading {
   margin-bottom: 10px;
 }
 
+.buyer-dashboard-page .buyer-nearby-section .nearby-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-municipality-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker select {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 4px;
+  min-width: 160px;
+  cursor: pointer;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker select:focus {
+  outline: none;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-reset-municipality-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-reset-municipality-btn:hover {
+  border-color: var(--green-700);
+  color: var(--green-700);
+}
+
 .buyer-dashboard-page .buyer-nearby-section .buyer-section-heading h2 {
   color: #17221d;
   font-size: 23px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0;
+  font-weight: 650;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .buyer-section-heading p {
@@ -38,7 +111,7 @@
   gap: 8px 16px;
   margin: 0 0 14px;
   color: #52645a;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -51,9 +124,17 @@
 
 .buyer-dashboard-page .buyer-nearby-section .legend-dot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .legend-dot.nearby-legend-boundary {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 2px solid #34d399;
+  background: rgba(16, 185, 129, 0.18);
 }
 
 .buyer-dashboard-page .buyer-nearby-section .buyer-map-surface {
@@ -67,26 +148,31 @@
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-list-header {
-  padding: 16px;
+  padding: 16px 18px;
   gap: 10px;
   flex-wrap: wrap;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-list-kicker {
+  display: block;
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2px;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-list-header strong {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-list-header a {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list {
@@ -98,25 +184,48 @@
 .buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list li {
   margin: 0;
   border-bottom: 1px solid var(--line);
+  transition: background-color 0.15s ease;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list li:last-child {
   border-bottom: 0;
 }
 
-.buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list a {
-  grid-template-columns: 40px minmax(0, 1fr);
-  column-gap: 10px;
-  row-gap: 7px;
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list li:hover {
+  background: rgba(22, 163, 74, 0.04);
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list li.is-selected {
+  background: rgba(22, 163, 74, 0.09);
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmer-card {
+  display: grid;
+  gap: 11px;
   padding: 15px 16px;
-  border-radius: 0;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmer-select {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  column-gap: 12px;
   align-items: start;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .farmer-list-avatar {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .farmer-list-text {
@@ -126,25 +235,30 @@
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-list-panel .nearby-farmer-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 6px 10px;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-list-panel .nearby-farmer-title-row strong {
   min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-distance-badge {
-  padding: 2px 5px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.5;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
 }
 
 .buyer-dashboard-page .buyer-nearby-section .nearby-distance-badge.is-unavailable {
@@ -152,21 +266,224 @@
   background: var(--soft);
 }
 
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmer-owner {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.38;
+}
+
 .buyer-dashboard-page .buyer-nearby-section .nearby-farmer-location,
 .buyer-dashboard-page .buyer-nearby-section .nearby-farmer-trust {
-  font-size: 12px;
-  font-weight: 400;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmer-products {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmer-products svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--green-700);
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmer-card-footer {
+  display: flex;
+  justify-content: flex-start;
+  padding-left: 54px;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .buyer-map-surface .nearby-farmers-list a.nearby-view-products-btn,
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list a.nearby-view-products-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  min-height: 34px;
+  height: auto;
+  width: auto;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .buyer-map-surface .nearby-farmers-list a.nearby-view-products-btn:hover,
+.buyer-dashboard-page .buyer-nearby-section .nearby-farmers-list a.nearby-view-products-btn:hover {
+  background: #15803d;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px 20px;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-empty-copy strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-empty-copy p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
   line-height: 1.5;
 }
 
-.buyer-dashboard-page .buyer-nearby-section .nearby-farmer-action {
+.buyer-dashboard-page .buyer-nearby-section .nearby-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-explore-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-explore-btn:hover {
+  background: #15803d;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-empty-marketplace-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green-700);
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-other-municipalities {
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-other-municipalities-label {
+  margin: 0 0 8px;
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.5;
+  color: var(--muted);
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-other-municipality-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-municipality-chip {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.buyer-dashboard-page .buyer-nearby-section .nearby-municipality-chip:hover {
+  border-color: var(--green-700);
+  color: var(--green-700);
 }
 
 [data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-list-panel {
-  background: #242927;
+  background: #1a211d;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-list-kicker {
+  color: #8fa398;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-list-header strong,
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-list-panel .nearby-farmer-title-row strong {
+  color: #f1f6f3;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-farmer-owner {
+  color: #c9d7cf;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-farmer-location,
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-farmer-products {
+  color: #9bb0a5;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-farmer-trust {
+  color: #a9bfb3;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-farmer-trust svg {
+  color: #34d399;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-distance-badge:not(.is-unavailable) {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker {
+  background: #1b221e;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker select option {
+  background: #1b221e;
+  color: #edf4ef;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .buyer-section-heading h2 {
+  color: #edf4ef;
+}
+
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .buyer-section-heading p,
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .registered-location-notice,
+[data-theme='dark'] .buyer-dashboard-page .buyer-nearby-section .map-legend {
+  color: #b4c2b9;
 }
 
 @container (max-width: 950px) {
@@ -177,5 +494,14 @@
   .buyer-dashboard-page .buyer-nearby-section .nearby-list-panel {
     max-height: none;
     border-top: 1px solid var(--line);
+  }
+
+  .buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker {
+    width: 100%;
+  }
+
+  .buyer-dashboard-page .buyer-nearby-section .nearby-municipality-picker select {
+    flex: 1;
+    min-width: 0;
   }
 }

@@ -1,14 +1,7 @@
-import { CEBU_MUNICIPALITIES } from './constants';
+import { normalizeCebuMunicipality } from '../../backend/shared/municipality.js';
 
 export function findMunicipality(...values) {
-  const candidates = values.flatMap((value) => String(value || '').split(',').map((part) => part.trim().toLowerCase()));
-  const normalize = (value) => value.replace(/^(?:city|municipality)\s+of\s+/, '')
-    .replace(/\s+city$/, '').replace(/[\s-]+/g, '');
-  for (const candidate of candidates) {
-    const match = CEBU_MUNICIPALITIES.find((municipality) => normalize(candidate) === normalize(municipality.toLowerCase()));
-    if (match) return match;
-  }
-  return null;
+  return normalizeCebuMunicipality(...values);
 }
 
 export function getProfileLocationFromPlace(details, currentValues = {}) {

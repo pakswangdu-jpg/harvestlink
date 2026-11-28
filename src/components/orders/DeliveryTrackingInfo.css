@@ -97,6 +97,18 @@
   color: var(--muted);
 }
 
+.delivery-tracking-info-status.has-notify-action {
+  align-items: flex-start;
+}
+
+.delivery-tracking-info-status.has-notify-action > svg {
+  margin-top: 4px;
+}
+
+.delivery-tracking-notify-btn {
+  margin-top: 8px;
+}
+
 .delivery-tracking-info-status.status-near-destination > svg,
 .delivery-tracking-info-status.status-near-destination strong {
   color: var(--violet-700);

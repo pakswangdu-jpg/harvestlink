@@ -4,6 +4,11 @@ import {
   filterNearbyByRegisteredDistance,
   haversineKm,
 } from '../../../src/utils/geo';
+import {
+  filterFarmersByMunicipality,
+  getMunicipalityGeoJson,
+  resolveBuyerDefaultMunicipality,
+} from '../../../src/utils/municipalityGeo';
 
 describe('Nearby farmers 10 km Haversine filtering', () => {
   const mandaueOrigin = { lat: 10.3236, lng: 123.9223 };
@@ -33,5 +38,28 @@ describe('Nearby farmers 10 km Haversine filtering', () => {
     ];
     expect(filterNearbyByRegisteredDistance(mandaueOrigin, distantFarmers)).toEqual([]);
     expect(filterNearbyByRegisteredDistance(null, distantFarmers)).toEqual([]);
+  });
+});
+
+describe('Nearby farmers municipality GeoJSON boundary filtering', () => {
+  const mandaueOrigin = { lat: 10.3236, lng: 123.9465 };
+
+  it('includes only verified farmers inside the selected municipality GeoJSON polygon', () => {
+    const farmers = [
+      { id: 'mandaue-1', name: 'Mandaue Farm', municipality: 'Mandaue City', latitude: 10.3237, longitude: 123.9422 },
+      { id: 'cebu-1', name: 'Cebu City Farm', municipality: 'Cebu City', latitude: 10.3304, longitude: 123.9064 },
+      { id: 'lapu-1', name: 'Lapu-Lapu Farm', municipality: 'Lapu-Lapu City', latitude: 10.3103, longitude: 123.9494 },
+      { id: 'no-coords', name: 'No Coords Farm', municipality: 'Mandaue City', latitude: null, longitude: null },
+    ];
+
+    expect(getMunicipalityGeoJson('Mandaue City')?.features).toHaveLength(1);
+    expect(resolveBuyerDefaultMunicipality({ municipality: 'Mandaue', latitude: 10.3236, longitude: 123.9465 })).toBe('Mandaue City');
+
+    const mandaueFarmers = filterFarmersByMunicipality(farmers, 'Mandaue City', mandaueOrigin);
+    expect(mandaueFarmers.map((farmer) => farmer.id)).toEqual(['mandaue-1']);
+    expect(mandaueFarmers[0].distanceKm).toBeGreaterThan(0);
+
+    const cebuFarmers = filterFarmersByMunicipality(farmers, 'Cebu City', mandaueOrigin);
+    expect(cebuFarmers.map((farmer) => farmer.id)).toEqual(['cebu-1']);
   });
 });

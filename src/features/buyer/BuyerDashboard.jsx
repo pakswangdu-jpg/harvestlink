@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, BadgeCheck, CheckCircle2, ClipboardList, Clock3, Eye, Leaf, MapPin, Search,
+  ArrowRight, BadgeCheck, CheckCircle2, ClipboardList, Clock3, Compass, Eye, Leaf, MapPin, Search,
   Package, Star, Wallet,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -23,11 +23,17 @@ import { matchCommodity } from '../../services/marketPriceService';
 import { getReportRevenue, getSevenDayOrderCounts, getTotalRevenue } from '../../services/reportService';
 import { formatCurrency, formatDate, getFirstName, getInitials, shortOrderId } from '../../utils/formatters';
 import {
-  NEARBY_FARMERS_RADIUS_KM,
-  filterNearbyByRegisteredDistance,
   formatNearbyDistance,
   getRegisteredCoordinates,
 } from '../../utils/geo';
+import {
+  CEBU_BOUNDARY_MUNICIPALITIES,
+  filterFarmersByMunicipality,
+  getMunicipalityBounds,
+  getMunicipalityFarmerCounts,
+  getMunicipalityGeoJson,
+  resolveBuyerDefaultMunicipality,
+} from '../../utils/municipalityGeo';
 import { buyerNavItems } from './buyerNav';
 import { isNewFarmer } from '../../utils/farmerAge';
 import freshListingsLeaf from '../../assets/icons/fresh-listings-leaf.png';
@@ -36,7 +42,6 @@ import './BuyerOverview.css';
 import './BuyerNearbyFarmers.css';
 import './BuyerMarketplaceSections.css';
 
-const NEARBY_FARMERS_LIMIT = 5;
 const EMPTY_STATE = {
   products: [], orders: [], verifiedFarmers: [], nearbyMapProfiles: [],
 };
@@ -108,7 +113,16 @@ export default function BuyerDashboard() {
   const [recommendationSearch, setRecommendationSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const nearbyOrigin = getRegisteredCoordinates(currentUser);
+  const [manualMunicipality, setManualMunicipality] = useState(null);
+  const [selectedNearbyFarmerId, setSelectedNearbyFarmerId] = useState(null);
+  const [showExploreMunicipalities, setShowExploreMunicipalities] = useState(false);
+  const municipalitySelectRef = useRef(null);
+  const nearbyOrigin = useMemo(() => getRegisteredCoordinates(currentUser), [currentUser]);
+  const defaultMunicipality = useMemo(
+    () => resolveBuyerDefaultMunicipality(currentUser),
+    [currentUser],
+  );
+  const selectedMunicipality = manualMunicipality || defaultMunicipality;
 
   useEffect(() => {
     let cancelled = false;
@@ -238,36 +252,92 @@ export default function BuyerDashboard() {
   const onlinePaidOrders = orders.filter((order) => order.paymentMethod === 'gcash' && order.paymentStatus === 'paid');
   const onlinePaymentTotal = getTotalRevenue(onlinePaidOrders);
   const onlinePaymentTrend = getReportRevenue(onlinePaidOrders, '7d');
-  const eligibleNearbyFarmers = useMemo(
-    () => filterNearbyByRegisteredDistance(nearbyOrigin, verifiedFarmers, NEARBY_FARMERS_RADIUS_KM),
-    [nearbyOrigin, verifiedFarmers],
-  );
-  const nearbyFarmersWithDistance = useMemo(
-    () => eligibleNearbyFarmers
-      .map((farmer) => ({
-        farmer,
-        distanceKm: farmer.distanceKm,
-        listingCount: productsByFarmer.get(farmer.id)?.length || 0,
-      }))
-      .filter((entry) => entry.listingCount > 0)
-      .slice(0, NEARBY_FARMERS_LIMIT),
-    [eligibleNearbyFarmers, productsByFarmer],
-  );
-  const nearbyFarmers = useMemo(() => {
+  const mergedVerifiedFarmers = useMemo(() => {
     const mapFarmerById = new Map(
       nearbyMapProfiles
         .filter((profile) => profile.role === 'farmer')
         .map((profile) => [profile.id, profile]),
     );
-    return eligibleNearbyFarmers.map((farmer) => ({
+    const seen = new Set();
+    const merged = verifiedFarmers.map((farmer) => {
+      seen.add(farmer.id);
+      const mapProfile = mapFarmerById.get(farmer.id);
+      return {
+        ...farmer,
+        ...(mapProfile || {}),
+        latitude: farmer.latitude ?? mapProfile?.latitude ?? null,
+        longitude: farmer.longitude ?? mapProfile?.longitude ?? null,
+        role: 'farmer',
+      };
+    });
+    mapFarmerById.forEach((profile, id) => {
+      if (!seen.has(id) && profile.verificationStatus === 'verified') {
+        merged.push({ ...profile, role: 'farmer' });
+      }
+    });
+    return merged;
+  }, [verifiedFarmers, nearbyMapProfiles]);
+
+  const municipalityFarmerCounts = useMemo(
+    () => getMunicipalityFarmerCounts(mergedVerifiedFarmers),
+    [mergedVerifiedFarmers],
+  );
+  const otherMunicipalitiesWithFarmers = useMemo(
+    () => CEBU_BOUNDARY_MUNICIPALITIES
+      .filter((name) => name !== selectedMunicipality && (municipalityFarmerCounts[name] || 0) > 0)
+      .sort((a, b) => (municipalityFarmerCounts[b] || 0) - (municipalityFarmerCounts[a] || 0) || a.localeCompare(b)),
+    [municipalityFarmerCounts, selectedMunicipality],
+  );
+  const eligibleMunicipalityFarmers = useMemo(
+    () => filterFarmersByMunicipality(mergedVerifiedFarmers, selectedMunicipality, nearbyOrigin),
+    [mergedVerifiedFarmers, selectedMunicipality, nearbyOrigin],
+  );
+  const nearbyFarmersWithDetails = useMemo(
+    () => eligibleMunicipalityFarmers.map((farmer) => {
+      const listings = productsByFarmer.get(farmer.id) || [];
+      const productNames = listings.map((product) => product.name).filter(Boolean);
+      const previewNames = productNames.slice(0, 3).join(', ');
+      const extraCount = Math.max(0, productNames.length - 3);
+      return {
+        farmer,
+        distanceKm: farmer.distanceKm,
+        listings,
+        listingCount: listings.length,
+        productPreview: previewNames,
+        extraProductCount: extraCount,
+      };
+    }),
+    [eligibleMunicipalityFarmers, productsByFarmer],
+  );
+  const nearbyFarmers = useMemo(
+    () => nearbyFarmersWithDetails.map(({
+      farmer, distanceKm, listingCount, productPreview, extraProductCount,
+    }) => ({
       ...farmer,
-      ...(mapFarmerById.get(farmer.id) || {}),
       role: 'farmer',
-      distanceKm: farmer.distanceKm,
-    }));
-  }, [eligibleNearbyFarmers, nearbyMapProfiles]);
-  const nearbyBuyers = nearbyMapProfiles.filter((profile) => profile.role === 'buyer');
-  const nearbyStakeholders = nearbyMapProfiles.filter((profile) => profile.role === 'stakeholder');
+      municipality: farmer.resolvedMunicipality || farmer.municipality,
+      distanceKm,
+      distanceLabel: Number.isFinite(distanceKm) ? formatNearbyDistance(distanceKm) : '',
+      availableProductsSummary: listingCount > 0
+        ? `${listingCount} active ${listingCount === 1 ? 'product' : 'products'}: ${productPreview}${extraProductCount ? ` +${extraProductCount} more` : ''}`
+        : 'No active products listed yet',
+    })),
+    [nearbyFarmersWithDetails],
+  );
+  const selectedBoundaryGeoJson = useMemo(
+    () => getMunicipalityGeoJson(selectedMunicipality),
+    [selectedMunicipality],
+  );
+  const selectedBoundaryBounds = useMemo(
+    () => getMunicipalityBounds(selectedMunicipality),
+    [selectedMunicipality],
+  );
+
+  const handleSelectMunicipality = (nextMunicipality) => {
+    setManualMunicipality(nextMunicipality);
+    setSelectedNearbyFarmerId(null);
+    setShowExploreMunicipalities(false);
+  };
 
   return (
     <AppShell
@@ -347,70 +417,184 @@ export default function BuyerDashboard() {
       </section>
 
       <section className="buyer-section buyer-nearby-section" aria-labelledby="nearby-farmers-title">
-        <div className="buyer-section-heading">
+        <div className="buyer-section-heading nearby-header-controls">
           <div>
             <h2 id="nearby-farmers-title">Nearby farmers</h2>
-            <p>Explore verified farmers and available produce near your location.</p>
+            <p>
+              Showing verified farmers located inside <strong>{selectedMunicipality}</strong> based on official Cebu municipality boundaries.
+            </p>
+          </div>
+          <div className="nearby-municipality-toolbar">
+            <label className="nearby-municipality-picker" htmlFor="nearby-municipality-select">
+              <MapPin size={15} aria-hidden="true" />
+              <span className="nearby-municipality-picker-label">Municipality</span>
+              <select
+                ref={municipalitySelectRef}
+                id="nearby-municipality-select"
+                value={selectedMunicipality}
+                onChange={(event) => handleSelectMunicipality(event.target.value)}
+                aria-label="Select Cebu municipality or city"
+              >
+                {CEBU_BOUNDARY_MUNICIPALITIES.map((municipality) => {
+                  const count = municipalityFarmerCounts[municipality] || 0;
+                  return (
+                    <option key={municipality} value={municipality}>
+                      {count > 0 ? `${municipality} (${count})` : municipality}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            {selectedMunicipality !== defaultMunicipality ? (
+              <button
+                type="button"
+                className="nearby-reset-municipality-btn"
+                onClick={() => handleSelectMunicipality(defaultMunicipality)}
+              >
+                My municipality ({defaultMunicipality})
+              </button>
+            ) : null}
           </div>
         </div>
-        <RegisteredLocationNotice hasLocation={Boolean(nearbyOrigin)} />
+        <RegisteredLocationNotice hasLocation={Boolean(nearbyOrigin)} municipality={defaultMunicipality} />
         <p className="map-legend" aria-label="Map marker legend">
           <span><span className="legend-dot viewer" /> Your location</span>
-          <span><span className="legend-dot farmer" /> Farmer</span>
-          <span><span className="legend-dot buyer" /> Buyer</span>
-          <span><span className="legend-dot stakeholder" /> Stakeholder</span>
+          <span><span className="legend-dot farmer" /> Verified farmer</span>
+          <span><span className="legend-dot nearby-legend-boundary" /> {selectedMunicipality} boundary</span>
         </p>
         <div className="buyer-map-surface">
           <DeliveryMap
             farmers={nearbyFarmers}
-            buyers={nearbyBuyers}
-            stakeholders={nearbyStakeholders}
+            buyers={[]}
+            stakeholders={[]}
             currentUserId={currentUser.id}
             nearbyView
+            boundaryGeoJson={selectedBoundaryGeoJson}
+            boundaryBounds={selectedBoundaryBounds}
+            boundaryName={selectedMunicipality}
+            selectedFarmerId={selectedNearbyFarmerId}
+            onSelectFarmer={setSelectedNearbyFarmerId}
             showDonationAlerts={false}
             viewerAddress={currentUser.address || currentUser.municipality || ''}
             viewerCoords={nearbyOrigin}
           />
-          {nearbyFarmersWithDistance.length ? (
+          {nearbyFarmersWithDetails.length ? (
             <div className="nearby-list-panel">
               <div className="nearby-list-header">
                 <div>
-                  <span className="nearby-list-kicker">{nearbyOrigin ? 'Closest marketplace sellers' : 'Marketplace sellers'}</span>
-                  <strong>{nearbyFarmersWithDistance.length} {nearbyFarmersWithDistance.length === 1 ? 'farmer' : 'farmers'}</strong>
+                  <span className="nearby-list-kicker">Verified farmers in {selectedMunicipality}</span>
+                  <strong>
+                    {nearbyFarmersWithDetails.length} {nearbyFarmersWithDetails.length === 1 ? 'farmer' : 'farmers'}
+                  </strong>
                 </div>
                 <Link to="/marketplace">Marketplace <ArrowRight size={14} aria-hidden="true" /></Link>
               </div>
               <ul className="nearby-farmers-list">
-                {nearbyFarmersWithDistance.map(({ farmer, distanceKm, listingCount }) => (
-                  <li key={farmer.id}>
-                    <Link to={farmerMarketplacePath(farmer)}>
-                      <span className="farmer-list-avatar">
-                        {farmer.avatarUrl ? <img src={farmer.avatarUrl} alt="" /> : getInitials(farmer.name)}
-                      </span>
-                      <span className="farmer-list-text">
-                        <span className="nearby-farmer-title-row">
-                          <strong>{farmer.farmName || farmer.name}</strong>
-                          <span className={`nearby-distance-badge${Number.isFinite(distanceKm) ? '' : ' is-unavailable'}`}>{formatNearbyDistance(distanceKm)}</span>
-                        </span>
-                        <span className="muted nearby-farmer-location">
-                          <MapPin size={13} aria-hidden="true" /> {farmer.municipality || 'Location unavailable'}
-                        </span>
-                        <span className="nearby-farmer-trust">
-                          <BadgeCheck size={13} aria-hidden="true" /> Verified farmer
-                          {listingCount ? <><span aria-hidden="true">&middot;</span>{listingCount} active {listingCount === 1 ? 'listing' : 'listings'}</> : null}
-                        </span>
-                      </span>
-                      <span className="nearby-farmer-action">Browse produce <ArrowRight size={15} aria-hidden="true" /></span>
-                    </Link>
-                  </li>
-                ))}
+                {nearbyFarmersWithDetails.map(({
+                  farmer, distanceKm, listingCount, productPreview, extraProductCount,
+                }) => {
+                  const isSelected = String(selectedNearbyFarmerId) === String(farmer.id);
+                  const displayFarm = farmer.farmName || farmer.name;
+                  const showFarmerName = Boolean(farmer.farmName && farmer.name && farmer.farmName !== farmer.name);
+                  return (
+                    <li key={farmer.id} className={isSelected ? 'is-selected' : ''}>
+                      <div className="nearby-farmer-card">
+                        <button
+                          type="button"
+                          className="nearby-farmer-select"
+                          onClick={() => setSelectedNearbyFarmerId(farmer.id)}
+                          aria-pressed={isSelected}
+                        >
+                          <span className="farmer-list-avatar">
+                            {farmer.avatarUrl ? <img src={farmer.avatarUrl} alt="" /> : getInitials(farmer.name)}
+                          </span>
+                          <span className="farmer-list-text">
+                            <span className="nearby-farmer-title-row">
+                              <strong>{displayFarm}</strong>
+                              <span className={`nearby-distance-badge${Number.isFinite(distanceKm) ? '' : ' is-unavailable'}`}>
+                                {formatNearbyDistance(distanceKm)}
+                              </span>
+                            </span>
+                            {showFarmerName ? (
+                              <span className="nearby-farmer-owner">{farmer.name}</span>
+                            ) : null}
+                            <span className="muted nearby-farmer-location">
+                              <MapPin size={13} aria-hidden="true" /> {farmer.resolvedMunicipality || farmer.municipality || selectedMunicipality}
+                            </span>
+                            <span className="nearby-farmer-trust">
+                              <BadgeCheck size={13} aria-hidden="true" /> Verified farmer
+                              <span aria-hidden="true">&middot;</span>
+                              {listingCount > 0
+                                ? `${listingCount} available ${listingCount === 1 ? 'product' : 'products'}`
+                                : 'No active products yet'}
+                            </span>
+                            {productPreview ? (
+                              <span className="nearby-farmer-products">
+                                <Package size={12} aria-hidden="true" />
+                                <span>
+                                  {productPreview}
+                                  {extraProductCount ? ` +${extraProductCount} more` : ''}
+                                </span>
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                        <div className="nearby-farmer-card-footer">
+                          <Link className="nearby-view-products-btn" to={farmerMarketplacePath(farmer)}>
+                            View Products <ArrowRight size={14} aria-hidden="true" />
+                          </Link>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : (
-            <div className="buyer-inline-empty">
-              <MapPin size={18} aria-hidden="true" />
-              <span><strong>No nearby farmers found within 10 km of your location.</strong> Try browsing all verified sellers in the marketplace.</span>
-              <Link to="/marketplace">Browse marketplace</Link>
+            <div className="buyer-inline-empty nearby-empty-state">
+              <MapPin size={20} aria-hidden="true" />
+              <div className="nearby-empty-copy">
+                <strong>No verified farmers found in this municipality yet.</strong>
+                <p>Switch to another Cebu municipality to discover verified farms and fresh produce.</p>
+              </div>
+              <div className="nearby-empty-actions">
+                <button
+                  type="button"
+                  className="nearby-explore-btn"
+                  onClick={() => {
+                    setShowExploreMunicipalities((open) => !open);
+                    municipalitySelectRef.current?.focus();
+                  }}
+                >
+                  <Compass size={15} aria-hidden="true" /> Explore other municipalities
+                </button>
+                <Link className="nearby-empty-marketplace-link" to="/marketplace">Browse marketplace</Link>
+              </div>
+              {showExploreMunicipalities ? (
+                <div className="nearby-other-municipalities" aria-label="Municipalities with verified farmers">
+                  {otherMunicipalitiesWithFarmers.length ? (
+                    <>
+                      <p className="nearby-other-municipalities-label">Municipalities with verified farmers:</p>
+                      <div className="nearby-other-municipality-chips">
+                        {otherMunicipalitiesWithFarmers.map((municipality) => (
+                          <button
+                            key={municipality}
+                            type="button"
+                            className="nearby-municipality-chip"
+                            onClick={() => handleSelectMunicipality(municipality)}
+                          >
+                            {municipality} ({municipalityFarmerCounts[municipality]})
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="nearby-other-municipalities-label">
+                      Use the municipality selector above to explore any Cebu city or municipality.
+                    </p>
+                  )}
+                </div>
+              ) : null}
             </div>
           )}
         </div>

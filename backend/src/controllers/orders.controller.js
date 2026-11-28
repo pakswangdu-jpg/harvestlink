@@ -258,21 +258,22 @@ export async function createOrder(req, res) {
 
   const { data: confirmedBuyerOrders, error: pendingConfirmError } = await supabaseAdmin
     .from('orders')
-    .select('id, product_name, status, delivery_method, delivery_status, delivery_arrangement_status')
+    .select('id, product_name, status, delivery_method, delivery_status, delivery_arrangement_status, updated_at')
     .eq('buyer_id', req.profile.id)
-    .eq('status', 'confirmed');
+    .eq('status', 'confirmed')
+    .order('updated_at', { ascending: false });
   if (pendingConfirmError) {
     throw new ApiError('Unable to check pending order confirmations right now. Please try again.', 503);
   }
   const unconfirmedOrder = (confirmedBuyerOrders || []).find(isOrderAwaitingBuyerConfirmation);
   if (unconfirmedOrder) {
     const shortId = String(unconfirmedOrder.id || '').slice(0, 8).toUpperCase();
-    const productLabel = unconfirmedOrder.product_name ? ` (${unconfirmedOrder.product_name})` : '';
+    const productLabel = unconfirmedOrder.product_name ? ` — ${unconfirmedOrder.product_name}` : '';
     throw new ApiError(
-      `Please confirm receipt ("Got it" / "Order delivered") on order #HL-${shortId}${productLabel} before placing a new order.`,
+      `You need to confirm your previous order (#HL-${shortId}${productLabel}) before placing a new one. Please open that order and click "Got it".`,
       409,
       'PENDING_ORDER_CONFIRMATION',
-      'Order Confirmation Required',
+      'Confirm your previous order first',
       {
         pendingConfirmationOrderId: unconfirmedOrder.id,
         pendingConfirmationProductName: unconfirmedOrder.product_name || null,

@@ -2,23 +2,40 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-test('Nearby UI retains the map inputs, real distances and marketplace destinations', async () => {
+test('Nearby UI uses municipality GeoJSON boundary filtering, selector, real distances, and View Products action', async () => {
   const source = await readFile(new URL('../src/features/buyer/BuyerDashboard.jsx', import.meta.url), 'utf8');
-  const map = source.slice(source.indexOf('<DeliveryMap'), source.indexOf('/>', source.indexOf('<DeliveryMap')) + 2);
-  for (const input of ['farmers={nearbyFarmers}', 'buyers={nearbyBuyers}', 'stakeholders={nearbyStakeholders}', 'nearbyView', 'viewerCoords={nearbyOrigin}', "viewerAddress={currentUser.address || currentUser.municipality || ''}"]) {
-    assert.ok(map.includes(input), input);
+  const mapStart = source.indexOf('<DeliveryMap');
+  const map = source.slice(mapStart, source.indexOf('/>', mapStart) + 2);
+  for (const input of [
+    'farmers={nearbyFarmers}',
+    'buyers={[]}',
+    'stakeholders={[]}',
+    'nearbyView',
+    'boundaryGeoJson={selectedBoundaryGeoJson}',
+    'boundaryBounds={selectedBoundaryBounds}',
+    'boundaryName={selectedMunicipality}',
+    'viewerCoords={nearbyOrigin}',
+    "viewerAddress={currentUser.address || currentUser.municipality || ''}",
+  ]) {
+    assert.ok(map.includes(input), `Expected DeliveryMap prop: ${input}`);
   }
+  assert.match(source, /filterFarmersByMunicipality/);
+  assert.match(source, /resolveBuyerDefaultMunicipality/);
+  assert.match(source, /id="nearby-municipality-select"/);
   assert.match(source, /formatNearbyDistance\(distanceKm\)/);
-  assert.match(source, /sortByRegisteredDistance\(nearbyOrigin, verifiedFarmers\)/);
-  assert.match(source, /verifiedFarmersWithoutMapCoordinates/);
-  assert.match(source, /mappedFarmerIds\.has\(farmer\.id\)/);
-  assert.match(source, /to=\{farmerMarketplacePath\(farmer\)\}/);
+  assert.match(source, /View Products/);
+  assert.match(source, /No verified farmers found in this municipality yet\./);
+  assert.match(source, /Explore other municipalities/);
+  assert.doesNotMatch(source, /filterNearbyByRegisteredDistance/);
+  assert.doesNotMatch(source, /within 10 km/);
 });
 
-test('buyer nearby map places farmers without saved coordinates only at municipality precision', async () => {
+test('DeliveryMap renders municipality GeoJSON boundary polygon and uses registered coordinates for boundary farmers', async () => {
   const source = await readFile(new URL('../src/components/orders/DeliveryMap.jsx', import.meta.url), 'utf8');
-  assert.match(source, /useMapCoordinates\(farmers, \{ municipalityOnly: nearbyView \}\)/);
-  assert.match(source, /Approximate — municipality area/);
+  assert.match(source, /new mapsApi\.Data\(\{ map \}\)/);
+  assert.match(source, /dataLayer\.addGeoJson\(boundaryGeoJson\)/);
+  assert.match(source, /registeredOnly: useRegisteredOnlyFarmers/);
+  assert.match(source, /boundaryBounds/);
 });
 
 test('Nearby styles target surrounding UI only, with compact rows and responsive outer layout', async () => {

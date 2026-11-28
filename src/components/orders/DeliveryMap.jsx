@@ -17,12 +17,21 @@ import { buildStakeholderMapMarkerIcon } from '../map/stakeholderMapMarkerIcon';
 import {
   applyMarkerStackLayout,
   createProfileMarkerEntry,
+  focusSelectedProfileMarker,
   getRoleMarkerKey,
   removeProfileMarkerEntry,
   showProfileMarkerInfo,
   syncMarkerPositions,
   uniqueProfilesById,
 } from '../map/mapMarkerUtils';
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
 
 const CEBU_CENTER = { lat: 10.3157, lng: 123.8854 };
 
@@ -135,6 +144,11 @@ export default function DeliveryMap({
   viewerCoords = null,
   viewerAddress = '',
   nearbyView = false,
+  boundaryGeoJson = null,
+  boundaryBounds = null,
+  boundaryName = null,
+  selectedFarmerId = null,
+  onSelectFarmer = null,
   showDonationAlerts = false,
   currentUserId = null,
   currentUserGreen = false,
@@ -146,6 +160,7 @@ export default function DeliveryMap({
   const mapRef = useRef(null);
   const mapsApiRef = useRef(null);
   const routeLayerRef = useRef([]);
+  const boundaryLayerRef = useRef(null);
   const farmerMarkersRef = useRef([]);
   const buyerMarkersRef = useRef([]);
   const stakeholderMarkersRef = useRef([]);
@@ -155,6 +170,10 @@ export default function DeliveryMap({
   const markerSignaturesRef = useRef({ farmers: null, buyers: null, stakeholders: null });
   const fittedSignatureRef = useRef(null);
   const requestedRouteKeysRef = useRef(new Set());
+  const onSelectFarmerRef = useRef(onSelectFarmer);
+  useEffect(() => {
+    onSelectFarmerRef.current = onSelectFarmer;
+  }, [onSelectFarmer]);
 
 
 
@@ -172,7 +191,11 @@ export default function DeliveryMap({
   const uniqueFarmers = useMemo(() => uniqueProfilesById(farmers), [farmers]);
   const uniqueBuyers = useMemo(() => uniqueProfilesById(buyers), [buyers]);
   const uniqueStakeholders = useMemo(() => uniqueProfilesById(stakeholders), [stakeholders]);
-  const farmerCoordsById = useMapCoordinates(farmers, { municipalityOnly: nearbyView });
+  const useRegisteredOnlyFarmers = Boolean(boundaryGeoJson);
+  const farmerCoordsById = useMapCoordinates(farmers, {
+    registeredOnly: useRegisteredOnlyFarmers,
+    municipalityOnly: nearbyView && !useRegisteredOnlyFarmers,
+  });
   const buyerCoordsById = useMapCoordinates(buyers, { municipalityOnly: nearbyView });
   const stakeholderCoordsById = useMapCoordinates(stakeholders, { municipalityOnly: nearbyView });
 
@@ -189,8 +212,13 @@ export default function DeliveryMap({
         if (entry.animationFrameId != null) cancelAnimationFrame(entry.animationFrameId);
       });
       [...profileMarkerEntries.values()].forEach((entry) => {
+        entry.selectFarmerListener?.remove?.();
         removeProfileMarkerEntry(entry, { current: profileMarkerEntries });
       });
+      if (boundaryLayerRef.current) {
+        boundaryLayerRef.current.setMap(null);
+        boundaryLayerRef.current = null;
+      }
       viewerMarkerRef.current = null;
     };
   }, []);
@@ -252,6 +280,38 @@ export default function DeliveryMap({
     const map = mapRef.current;
     const mapsApi = mapsApiRef.current;
     if (!mapReady || !map || !mapsApi) return undefined;
+
+    if (boundaryLayerRef.current) {
+      boundaryLayerRef.current.setMap(null);
+      boundaryLayerRef.current = null;
+    }
+    if (!boundaryGeoJson || typeof mapsApi.Data !== 'function') return undefined;
+
+    const dataLayer = new mapsApi.Data({ map });
+    dataLayer.addGeoJson(boundaryGeoJson);
+    dataLayer.setStyle({
+      fillColor: effectiveTheme === 'dark' ? '#10b981' : '#16a34a',
+      fillOpacity: effectiveTheme === 'dark' ? 0.14 : 0.12,
+      strokeColor: effectiveTheme === 'dark' ? '#34d399' : '#15803d',
+      strokeOpacity: 0.92,
+      strokeWeight: 2.5,
+      clickable: false,
+      zIndex: 10,
+    });
+    boundaryLayerRef.current = dataLayer;
+
+    return () => {
+      dataLayer.setMap(null);
+      if (boundaryLayerRef.current === dataLayer) {
+        boundaryLayerRef.current = null;
+      }
+    };
+  }, [mapReady, boundaryGeoJson, effectiveTheme]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const mapsApi = mapsApiRef.current;
+    if (!mapReady || !map || !mapsApi) return undefined;
     const syncStacks = () => layoutProfileMarkers(
       [...profileMarkerEntriesRef.current.values()], separateOverlappingPins,
     );
@@ -308,14 +368,22 @@ export default function DeliveryMap({
       const displayName = isYou ? `${realDisplayName} (You)` : realDisplayName;
       const donationAlert = showDonationAlerts && isDonationAlert(farmer, coords);
       const title = donationAlert ? `${displayName}: surplus donation available` : displayName;
-      const precisionLabel = PRECISION_LABELS[coords.precision] || PRECISION_LABELS.fallback;
+      const precisionBase = PRECISION_LABELS[coords.precision] || PRECISION_LABELS.fallback;
+      const precisionLabel = farmer.distanceLabel
+        ? `${precisionBase} · ${farmer.distanceLabel}`
+        : precisionBase;
+      const productsSummaryParts = [];
+      if (donationAlert) productsSummaryParts.push('<strong>Surplus donation available</strong>');
+      if (farmer.availableProductsSummary) {
+        productsSummaryParts.push(`<span>${escapeHtml(farmer.availableProductsSummary)}</span>`);
+      }
       const popupHtml = buildRoleMapPopup({
         profile: farmer,
         role: 'farmer',
         coords,
         precision: precisionLabel,
         isYou,
-        productsHtml: donationAlert ? '<strong>Surplus donation available</strong>' : '',
+        productsHtml: productsSummaryParts.join('<br/>'),
         links: isYou
           ? [{ href: `/marketplace?farmerId=${farmer.id}&farmerName=${encodeURIComponent(realDisplayName)}`, label: 'View your products', icon: 'package' }]
           : [
@@ -351,7 +419,7 @@ export default function DeliveryMap({
           zIndex: zIndex ?? undefined,
         });
         const infoWindow = new mapsApi.InfoWindow({ content: popupHtml });
-        nextEntries.push(createProfileMarkerEntry({
+        const createdEntry = createProfileMarkerEntry({
           role: 'farmer',
           userId: farmer.id,
           title,
@@ -361,10 +429,17 @@ export default function DeliveryMap({
           position: coords,
           icon,
           isCurrentUser: isYou,
-        }, map, mapsApi, profileMarkerEntriesRef, openProfileInfoWindowRef));
+        }, map, mapsApi, profileMarkerEntriesRef, openProfileInfoWindowRef);
+        if (typeof onSelectFarmerRef.current === 'function') {
+          createdEntry.selectFarmerListener = marker.addListener('click', () => onSelectFarmerRef.current?.(farmer.id));
+        }
+        nextEntries.push(createdEntry);
       }
     });
-    remainingEntries.forEach((entry) => removeProfileMarkerEntry(entry, profileMarkerEntriesRef));
+    remainingEntries.forEach((entry) => {
+      entry.selectFarmerListener?.remove?.();
+      removeProfileMarkerEntry(entry, profileMarkerEntriesRef);
+    });
     farmerMarkersRef.current = nextEntries;
     layoutProfileMarkers([...profileMarkerEntriesRef.current.values()], separateOverlappingPins);
     refreshOpenProfileInfoWindow(map, mapsApi, profileMarkerEntriesRef, openProfileInfoWindowRef);
@@ -745,7 +820,20 @@ export default function DeliveryMap({
     const viewerLat = Number(viewerCoords?.lat);
     const viewerLng = Number(viewerCoords?.lng);
     const viewerPoint = validateCoordinates(viewerCoords?.lat, viewerCoords?.lng);
-    if (nearbyView && viewerPoint) {
+    const hasBoundaryBounds = Boolean(
+      boundaryBounds
+      && Number.isFinite(boundaryBounds.south)
+      && Number.isFinite(boundaryBounds.west)
+      && Number.isFinite(boundaryBounds.north)
+      && Number.isFinite(boundaryBounds.east),
+    );
+    if (hasBoundaryBounds) {
+      allPoints = [
+        { lat: boundaryBounds.south, lng: boundaryBounds.west },
+        { lat: boundaryBounds.north, lng: boundaryBounds.east },
+        ...uniqueFarmers.map((farmer) => farmerCoordsById[farmer.id]).filter(Boolean),
+      ];
+    } else if (nearbyView && viewerPoint) {
       allPoints = nearbyMapPoints(viewerPoint, uniqueFarmers.map((farmer) => farmerCoordsById[farmer.id]).filter(Boolean));
     } else if (viewerPoint) {
       allPoints.push({ lat: viewerLat, lng: viewerLng });
@@ -764,7 +852,8 @@ export default function DeliveryMap({
       uniqueStakeholders.map((stakeholder) => getRoleMarkerKey('stakeholder', stakeholder.id)).sort().join(','),
       Number.isFinite(viewerLat) && Number.isFinite(viewerLng) ? `${viewerLat.toFixed(5)},${viewerLng.toFixed(5)}` : '',
       viewerMunicipality || '',
-      nearbyView ? allPoints.map((point) => `${point.lat},${point.lng}`).join(';') : '',
+      boundaryName || '',
+      nearbyView || hasBoundaryBounds ? allPoints.map((point) => `${point.lat},${point.lng}`).join(';') : '',
     ].join('|');
     if (signature === fittedSignatureRef.current) return;
     fittedSignatureRef.current = signature;
@@ -775,9 +864,9 @@ export default function DeliveryMap({
     } else if (allPoints.length > 1) {
       const bounds = new mapsApi.LatLngBounds();
       allPoints.forEach((point) => bounds.extend(point));
-      map.fitBounds(bounds, 36);
-      if (nearbyView) mapsApi.event.addListenerOnce(map, 'idle', () => {
-        if (map.getZoom() > 16) map.setZoom(16);
+      map.fitBounds(bounds, hasBoundaryBounds ? 28 : 36);
+      if (nearbyView || hasBoundaryBounds) mapsApi.event.addListenerOnce(map, 'idle', () => {
+        if (map.getZoom() > 15) map.setZoom(15);
       });
     } else if (!nearbyView) {
       map.setCenter(viewerMunicipality ? getMunicipalityCoords(viewerMunicipality) : CEBU_CENTER);
@@ -796,9 +885,22 @@ export default function DeliveryMap({
     stakeholderCoordsById,
     viewerMunicipality,
     nearbyView,
+    boundaryBounds,
+    boundaryName,
     viewerCoords?.lat,
     viewerCoords?.lng,
   ]);
+
+  useEffect(() => {
+    if (!selectedFarmerId || !mapReady) return;
+    const map = mapRef.current;
+    const mapsApi = mapsApiRef.current;
+    const entry = farmerMarkersRef.current.find((item) => String(item.userId) === String(selectedFarmerId));
+    if (!entry || !map || !mapsApi) return;
+    const viewerPoint = validateCoordinates(viewerCoords?.lat, viewerCoords?.lng);
+    focusSelectedProfileMarker(map, mapsApi, entry.position, viewerPoint, false);
+    showProfileMarkerInfo(map, mapsApi, entry, profileMarkerEntriesRef, openProfileInfoWindowRef);
+  }, [selectedFarmerId, mapReady, viewerCoords?.lat, viewerCoords?.lng]);
 
   return (
     <div ref={wrapperRef} className={`delivery-map-wrapper ${isFullscreen ? 'fullscreen' : ''}`}>

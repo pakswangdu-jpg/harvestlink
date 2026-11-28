@@ -50,7 +50,7 @@ test('orders awaiting buyer confirmation cover farmer delivery arrived, wholesal
   }), false);
 });
 
-test('frontend order pages gate Got it on farmer notification and block checkout until confirmed', async () => {
+test('frontend order pages gate Got it on farmer notification and link directly to the unconfirmed order from checkout and cart', async () => {
   const [tracking, farmerOrders, buyerOrders, productDetails, cartPage] = await Promise.all([
     readFile(new URL('../src/features/orders/OrderTracking.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/features/farmer/FarmerOrders.jsx', import.meta.url), 'utf8'),
@@ -60,11 +60,18 @@ test('frontend order pages gate Got it on farmer notification and block checkout
   ]);
 
   assert.match(tracking, /isFarmerNotifyNextStep[\s\S]*Notify Buyer/);
+  assert.match(tracking, /Delivery status[\s\S]*delivery-tracking-notify-btn[\s\S]*Notify Buyer/);
   assert.match(tracking, /isBuyer && order\.status === 'confirmed' && isFinalNextStep/);
+  assert.match(tracking, /id="confirm-receipt"/);
+  assert.match(tracking, /scrollIntoView\(\{ behavior: 'smooth', block: 'center' \}\)/);
   assert.match(farmerOrders, /isFarmerDeliveryNotifyStep\(order\)[\s\S]*Notify Buyer/);
   assert.match(buyerOrders, /stage === 'delivered' \|\| isOrderAwaitingBuyerConfirmation\(order\)/);
-  assert.match(productDetails, /isOrderAwaitingBuyerConfirmation/);
+  assert.match(productDetails, /Confirm your previous order first/);
+  assert.match(productDetails, /#confirm-receipt/);
+  assert.match(productDetails, /View Order/);
   assert.match(productDetails, /PENDING_ORDER_CONFIRMATION/);
-  assert.match(cartPage, /isOrderAwaitingBuyerConfirmation/);
+  assert.match(cartPage, /Confirm your previous order first/);
+  assert.match(cartPage, /#confirm-receipt/);
+  assert.match(cartPage, /View Order/);
   assert.match(cartPage, /checkoutDisabled=\{Boolean\(pendingConfirmationOrder\)\}/);
 });

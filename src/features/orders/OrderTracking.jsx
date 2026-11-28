@@ -131,6 +131,9 @@ export default function OrderTracking() {
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [orderIdCopied, setOrderIdCopied] = useState(false);
   const autoOpenedTrackingOrderRef = useRef(null);
+  const confirmReceiptRef = useRef(null);
+  const focusedConfirmReceiptOrderRef = useRef(null);
+  const shouldFocusConfirmReceipt = location.hash === '#confirm-receipt' || Boolean(location.state?.focusConfirmReceipt);
 
   useEffect(() => () => {
     ratingPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -255,6 +258,25 @@ export default function OrderTracking() {
 
   const isBuyer = Boolean(order) && currentUser.id === order.buyerId;
   const isFarmer = Boolean(order) && currentUser.role === 'farmer' && currentUser.id === order.farmerId;
+
+  useEffect(() => {
+    if (
+      !shouldFocusConfirmReceipt
+      || !isBuyer
+      || !order
+      || order.id !== id
+      || order.status !== 'confirmed'
+      || !isOrderAwaitingBuyerConfirmation(order)
+      || focusedConfirmReceiptOrderRef.current === order.id
+    ) return undefined;
+
+    focusedConfirmReceiptOrderRef.current = order.id;
+    const frame = window.requestAnimationFrame(() => {
+      confirmReceiptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      confirmReceiptRef.current?.querySelector('button')?.focus?.({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [shouldFocusConfirmReceipt, isBuyer, order, id]);
 
   useEffect(() => {
     if (
@@ -850,19 +872,32 @@ export default function OrderTracking() {
               ) : null}
 
               {isBuyer && order.status === 'confirmed' && isFinalNextStep ? (
-                <Button onClick={async () => {
-                  if (isWholesaleManualFlow) {
-                    const completed = await run(
-                      () => advanceWholesaleDelivery(order.id, 'completed'),
-                      'Order completed. Thank you for confirming receipt.',
-                    );
-                    if (completed) setIsOrderThanksOpen(true);
-                    return;
-                  }
-                  handleConfirmReceived();
-                }}>
-                  <Check size={15} /> {isWholesaleManualFlow ? 'Confirm Receipt' : 'Got it'}
-                </Button>
+                <div
+                  id="confirm-receipt"
+                  ref={confirmReceiptRef}
+                  className={shouldFocusConfirmReceipt
+                    ? 'flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--green-700)] bg-[var(--green-50)] px-3.5 py-2.5'
+                    : 'inline-flex'}
+                >
+                  {shouldFocusConfirmReceipt ? (
+                    <span className="text-[13px] font-medium text-[var(--text)]">
+                      Please click &ldquo;{isWholesaleManualFlow ? 'Confirm Receipt' : 'Got it'}&rdquo; to confirm this order so you can place a new one.
+                    </span>
+                  ) : null}
+                  <Button onClick={async () => {
+                    if (isWholesaleManualFlow) {
+                      const completed = await run(
+                        () => advanceWholesaleDelivery(order.id, 'completed'),
+                        'Order completed. Thank you for confirming receipt.',
+                      );
+                      if (completed) setIsOrderThanksOpen(true);
+                      return;
+                    }
+                    handleConfirmReceived();
+                  }}>
+                    <Check size={15} /> {isWholesaleManualFlow ? 'Confirm Receipt' : 'Got it'}
+                  </Button>
+                </div>
               ) : null}
 
               {isBuyer && order.status === 'completed' ? (
@@ -1095,11 +1130,26 @@ export default function OrderTracking() {
                   <span>{receiverRole === 'stakeholder' ? 'Stakeholder' : 'Buyer'}</span>
                 </div>
               </div>
-              <div className={`delivery-tracking-info-status status-${trackingStatus.key}`}>
+              <div className={`delivery-tracking-info-status status-${trackingStatus.key}${isFarmer && order.status === 'confirmed' && isFarmerNotifyNextStep ? ' has-notify-action' : ''}`}>
                 <TrackingStatusIcon size={17} aria-hidden="true" />
                 <div>
                   <strong>{trackingStatus.label.charAt(0) + trackingStatus.label.slice(1).toLowerCase()}</strong>
                   <span>{isPickup ? 'Pickup status' : 'Delivery status'}</span>
+                  {isFarmer && order.status === 'confirmed' && isFarmerNotifyNextStep ? (
+                    <Button
+                      size="sm"
+                      className="delivery-tracking-notify-btn"
+                      onClick={async () => {
+                        const notified = await run(
+                          () => advanceDelivery(order.id),
+                          'Buyer notified that your order has arrived. Waiting for the buyer to click "Got it".',
+                        );
+                        if (notified) setIsTrackingOpen(false);
+                      }}
+                    >
+                      <Bell size={14} /> Notify Buyer
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             </div>

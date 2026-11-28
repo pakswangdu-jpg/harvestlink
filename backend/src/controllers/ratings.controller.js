@@ -1,6 +1,55 @@
 import { supabaseAdmin } from '../lib/supabaseClient.js';
-import { serializeRating } from '../lib/serialize.js';
+import { serializeRaterProfile, serializeRating } from '../lib/serialize.js';
 import { ApiError } from '../lib/ApiError.js';
+
+const RATER_PROFILE_COLUMNS = [
+  'id',
+  'role',
+  'name',
+  'farm_name',
+  'avatar_url',
+  'verification_status',
+  'organization_name',
+  'organization_type',
+  'contact_person',
+  'municipality',
+  'barangay',
+  'address',
+  'contact_number',
+  'organization_description',
+  'partnership_description',
+  'last_active_at',
+].join(', ');
+
+async function enrichRatings(rows = []) {
+  if (!Array.isArray(rows) || !rows.length) return [];
+
+  const raterIds = [...new Set(rows.map((row) => row.rater_id).filter(Boolean))];
+  const productIds = [...new Set(rows.map((row) => row.product_id_snapshot).filter(Boolean))];
+
+  const [ratersResult, productsResult] = await Promise.all([
+    raterIds.length
+      ? supabaseAdmin.from('profiles').select(RATER_PROFILE_COLUMNS).in('id', raterIds)
+      : Promise.resolve({ data: [] }),
+    productIds.length
+      ? supabaseAdmin.from('products').select('id, name').in('id', productIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const ratersById = new Map(
+    (ratersResult?.error ? [] : (ratersResult?.data || []))
+      .map((profile) => [profile.id, serializeRaterProfile(profile)]),
+  );
+  const productNamesById = new Map(
+    (productsResult?.error ? [] : (productsResult?.data || []))
+      .map((product) => [product.id, product.name]),
+  );
+
+  return rows.map((row) => serializeRating(row, {
+    rater: ratersById.get(row.rater_id) || null,
+    productName: productNamesById.get(row.product_id_snapshot) || null,
+  }));
+}
 
 function validateReviewMediaUrl(value, raterId, orderId, bucket, extensions, label) {
   if (value == null || value === '') return null;
@@ -65,7 +114,7 @@ export async function listRatings(req, res) {
       .eq('product_id_snapshot', productId)
       .order('created_at', { ascending: false });
     if (error) throw new ApiError(error.message, 400);
-    return res.json(data.map(serializeRating));
+    return res.json(await enrichRatings(data));
   }
 
   let query = supabaseAdmin.from('ratings').select('*').order('created_at', { ascending: false });
@@ -74,7 +123,7 @@ export async function listRatings(req, res) {
 
   const { data, error } = await query;
   if (error) throw new ApiError(error.message, 400);
-  res.json(data.map(serializeRating));
+  res.json(await enrichRatings(data));
 }
 
 

@@ -286,7 +286,7 @@ export default function ProductDetails() {
         }
         showToast({
           type: 'error',
-          title: error.title || 'Order Confirmation Required',
+          title: error.title || 'Confirm your previous order first',
           message: error.message,
         });
         throw error;
@@ -431,10 +431,10 @@ export default function ProductDetails() {
       ) : (
         <div className="panel">
           <div className="empty-state compact">
-            <h3>{pendingConfirmationOrder ? 'Confirm your delivered order first' : isExpired ? EXPIRED_PRODUCT_ERROR_TITLE : 'Order unavailable'}</h3>
+            <h3>{pendingConfirmationOrder ? 'Confirm your previous order first' : isExpired ? EXPIRED_PRODUCT_ERROR_TITLE : 'Order unavailable'}</h3>
             <p>
               {pendingConfirmationOrder
-                ? `You cannot place a new order until you click "Got it" / confirm receipt on order #HL-${shortOrderId(pendingConfirmationOrder.id)}${pendingConfirmationOrder.productName ? ` (${pendingConfirmationOrder.productName})` : ''}.`
+                ? `You need to confirm your previous order (#HL-${shortOrderId(pendingConfirmationOrder.id)}${pendingConfirmationOrder.productName ? ` — ${pendingConfirmationOrder.productName}` : ''}) before placing a new one. Please open that order and click "Got it" to confirm you received it.`
                 : isExpired
                   ? EXPIRED_PRODUCT_ERROR_MESSAGE
                   : !ORDERING_ROLES.includes(currentUser.role)
@@ -446,8 +446,12 @@ export default function ProductDetails() {
                         : 'You cannot order your own product or an inactive listing.'}
             </p>
             {pendingConfirmationOrder ? (
-              <Link className="btn btn-primary btn-md" to={`/orders/${pendingConfirmationOrder.id}`}>
-                Open Order &amp; Click &ldquo;Got it&rdquo;
+              <Link
+                className="btn btn-primary btn-md"
+                to={`/orders/${pendingConfirmationOrder.id}#confirm-receipt`}
+                state={{ focusConfirmReceipt: true }}
+              >
+                View Order
               </Link>
             ) : (
               <Link className="btn btn-secondary btn-md" to="/marketplace">Back to marketplace</Link>

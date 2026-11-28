@@ -104,14 +104,18 @@ export default function CartPage() {
       {pendingConfirmationOrder ? (
         <div className="form-alert warning" role="alert">
           <div>
-            <strong>Confirm your delivered order before placing a new one</strong>
+            <strong>Confirm your previous order first</strong>
             <p>
-              Please click &ldquo;Got it&rdquo; / confirm receipt on order #HL-{shortOrderId(pendingConfirmationOrder.id)}
-              {pendingConfirmationOrder.productName ? ` (${pendingConfirmationOrder.productName})` : ''} before checking out.
+              You need to confirm your previous order (#HL-{shortOrderId(pendingConfirmationOrder.id)}
+              {pendingConfirmationOrder.productName ? ` — ${pendingConfirmationOrder.productName}` : ''}) by clicking &ldquo;Got it&rdquo; before placing a new one.
             </p>
           </div>
-          <Link className="btn btn-primary btn-sm" to={`/orders/${pendingConfirmationOrder.id}`}>
-            Open Order &amp; Confirm
+          <Link
+            className="btn btn-primary btn-sm"
+            to={`/orders/${pendingConfirmationOrder.id}#confirm-receipt`}
+            state={{ focusConfirmReceipt: true }}
+          >
+            View Order
           </Link>
         </div>
       ) : null}

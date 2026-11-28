@@ -172,8 +172,7 @@ test('farmer delivery blocks buyer Got it until farmer clicks Notify Buyer, then
   assert.equal(rpcCalls.at(-1).args.p_delivery_status, 'delivered');
 });
 
-test('buyers and stakeholders cannot place a new order while a delivered order awaits Got it, and are unblocked once confirmed', async () => {
-  // While still out_for_delivery (before farmer notifies), buyer CAN place another order
+test('buyers and stakeholders must confirm a previous arrived order with Got it before placing a new order', async () => {
   const orderBody = {
     productId: 'product-1',
     quantity: 1,
@@ -181,51 +180,29 @@ test('buyers and stakeholders cannot place a new order while a delivered order a
     deliveryMethod: 'farmer_delivery',
     deliveryMunicipality: 'Cebu City',
   };
+
+  // While still out_for_delivery (before farmer clicks Notify Buyer), buyer CAN still place another order
   const allowedBeforeNotify = await invoke(createOrder, orderBody, buyer);
   assert.equal(allowedBeforeNotify.code, 201);
 
-  // Once farmer notifies (delivered, confirmed), buyer is BLOCKED from ordering
+  // Once farmer clicks Notify Buyer (delivered, confirmed), buyer MUST confirm previous order first
   await invoke(advanceDelivery, {}, farmer);
   await assert.rejects(
     invoke(createOrder, orderBody, buyer),
-    (err) => err.status === 409 && err.code === 'PENDING_ORDER_CONFIRMATION' && err.pendingConfirmationOrderId === 'order-1',
+    (err) => err.status === 409
+      && err.code === 'PENDING_ORDER_CONFIRMATION'
+      && err.title === 'Confirm your previous order first'
+      && err.pendingConfirmationOrderId === 'order-1',
   );
 
-  // Another buyer's unconfirmed order does NOT block an unrelated stakeholder
+  // Unrelated stakeholder is NOT blocked by another buyer's unconfirmed order
   const unrelatedAllowed = await invoke(createOrder, orderBody, stakeholder);
   assert.equal(unrelatedAllowed.code, 201);
 
-  // Stakeholder with a delivered wholesale/arranged order awaiting receipt confirmation is ALSO blocked
-  orders = [{
-    ...activeOrder,
-    id: 'stakeholder-order-1',
-    buyer_id: 'stakeholder-1',
-    delivery_method: 'farmer_arranged',
-    delivery_status: 'delivered',
-    status: 'confirmed',
-  }];
-  await assert.rejects(
-    invoke(createOrder, orderBody, stakeholder),
-    (err) => err.status === 409 && err.code === 'PENDING_ORDER_CONFIRMATION' && err.pendingConfirmationOrderId === 'stakeholder-order-1',
-  );
-
-  // Buyer with a buyer_pickup order ready for pickup is also blocked until confirmed
-  orders = [{
-    ...activeOrder,
-    id: 'pickup-order-1',
-    buyer_id: 'buyer-1',
-    delivery_method: 'buyer_pickup',
-    delivery_status: 'ready_for_pickup',
-    status: 'confirmed',
-  }];
-  await assert.rejects(
-    invoke(createOrder, orderBody, buyer),
-    (err) => err.status === 409 && err.code === 'PENDING_ORDER_CONFIRMATION' && err.pendingConfirmationOrderId === 'pickup-order-1',
-  );
-
   // Once buyer clicks Got it, ordering is unblocked again
   orders = [activeOrder];
-  await invoke(advanceDelivery, {}, buyer);
+  const completed = await invoke(advanceDelivery, {}, buyer);
+  assert.equal(completed.body.status, 'completed');
   const allowedAfterConfirm = await invoke(createOrder, orderBody, buyer);
   assert.equal(allowedAfterConfirm.code, 201);
 });

@@ -1,3 +1,4 @@
+import { normalizeCebuMunicipality } from '../../backend/shared/municipality.js';
 import {
   EXPIRING_SOON_DAYS,
   EXPIRED_PRODUCT_ERROR_CODE,
@@ -124,6 +125,7 @@ export const CEBU_MUNICIPALITIES = [
   'Madridejos',
   'Malabuyoc',
   'Mandaue City',
+  'Medellin',
   'Minglanilla',
   'Moalboal',
   'Naga City',
@@ -182,6 +184,7 @@ export const CEBU_MUNICIPALITY_COORDS = {
   Madridejos: { lat: 11.2700, lng: 123.7100 },
   Malabuyoc: { lat: 9.6667, lng: 123.2500 },
   'Mandaue City': { lat: 10.3237, lng: 123.9224 },
+  Medellin: { lat: 11.1286, lng: 123.9628 },
   Minglanilla: { lat: 10.2461, lng: 123.7981 },
   Moalboal: { lat: 9.9333, lng: 123.3833 },
   'Naga City': { lat: 10.2098, lng: 123.7583 },
@@ -208,11 +211,7 @@ export const CEBU_MUNICIPALITY_COORDS = {
 };
 
 export function matchMunicipality(freeText) {
-  const normalized = String(freeText || '').toLowerCase();
-  const match = CEBU_MUNICIPALITIES.find(
-    (municipality) => normalized.includes(municipality.toLowerCase())
-  );
-  return match || DEFAULT_MUNICIPALITY;
+  return normalizeCebuMunicipality(freeText) || DEFAULT_MUNICIPALITY;
 }
 
 export function getMunicipalityCoords(municipality) {

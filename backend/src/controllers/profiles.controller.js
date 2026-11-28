@@ -6,6 +6,7 @@ import { ApiError } from '../lib/ApiError.js';
 import { invalidateAuthCacheForUser } from '../middleware/requireAuth.js';
 
 import { profileLocationFields, registrationLocationFields } from '../lib/profileLocation.js';
+import { normalizeCebuMunicipality } from '../../shared/municipality.js';
 
 export const VALID_ROLES = ['farmer', 'buyer', 'stakeholder'];
 const PROFILE_DIRECTORY_SELECT = [
@@ -77,7 +78,10 @@ export function buildCommonFields(values) {
   }
   if (values.address !== undefined) fields.address = values.address?.trim() || '';
   if (values.zipCode !== undefined) fields.zip_code = values.zipCode?.trim() || '';
-  if (values.municipality !== undefined) fields.municipality = values.municipality;
+  if (values.municipality !== undefined) {
+    const rawMunicipality = String(values.municipality || '').trim();
+    fields.municipality = normalizeCebuMunicipality(rawMunicipality, values.address) || rawMunicipality;
+  }
 
 
 
@@ -331,11 +335,11 @@ export async function acknowledgeMyVerification(req, res) {
 
 export async function getProfileById(req, res) {
   const { data, error } = await supabaseAdmin.from('profiles')
-    .select('id, role, name, farm_name, avatar_url, verification_status, organization_name, last_active_at')
+    .select('id, role, name, farm_name, avatar_url, verification_status, organization_name, organization_type, contact_person, municipality, barangay, address, contact_number, organization_description, partnership_description, last_active_at')
     .eq('id', req.params.id)
     .single();
   if (error || !data) throw new ApiError('Account was not found.', 404);
-  res.json({
+  const profile = {
     id: data.id,
     role: data.role,
     name: data.name,
@@ -343,8 +347,19 @@ export async function getProfileById(req, res) {
     avatarUrl: data.avatar_url || null,
     verificationStatus: data.verification_status,
     organizationName: data.organization_name,
+    municipality: data.municipality || null,
     lastActiveAt: data.last_active_at,
-  });
+  };
+  if (data.role === 'stakeholder') {
+    profile.organizationType = data.organization_type || null;
+    profile.contactPerson = data.contact_person || null;
+    profile.barangay = data.barangay || null;
+    profile.address = data.address || null;
+    profile.contactNumber = data.contact_number || null;
+    profile.organizationDescription = data.organization_description || null;
+    profile.partnershipDescription = data.partnership_description || null;
+  }
+  res.json(profile);
 }
 
 function summarizeFarmerRatingsAndProducts(ratings = [], products = []) {

@@ -35,10 +35,27 @@ export default function FarmerReviewsPanel({ farmerId, orders = [] }) {
 
 
 
-        const uniqueRaterIds = [...new Set(result.map((rating) => rating.raterId))];
-        const raters = await Promise.all(uniqueRaterIds.map((id) => getUserById(id).catch(() => null)));
-        if (cancelled) return;
-        setRatersById(Object.fromEntries(raters.filter(Boolean).map((rater) => [rater.id, rater])));
+        const seededRaters = {};
+        const missingRaterIds = [];
+        for (const rating of result) {
+          if (!rating.raterId) continue;
+          if (rating.rater) {
+            seededRaters[rating.raterId] = rating.rater;
+          } else if (!missingRaterIds.includes(rating.raterId)) {
+            missingRaterIds.push(rating.raterId);
+          }
+        }
+        if (Object.keys(seededRaters).length) {
+          setRatersById((previous) => ({ ...previous, ...seededRaters }));
+        }
+        if (missingRaterIds.length) {
+          const raters = await Promise.all(missingRaterIds.map((id) => getUserById(id).catch(() => null)));
+          if (cancelled) return;
+          setRatersById((previous) => ({
+            ...previous,
+            ...Object.fromEntries(raters.filter(Boolean).map((rater) => [rater.id, rater])),
+          }));
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -143,17 +160,30 @@ export default function FarmerReviewsPanel({ farmerId, orders = [] }) {
                 </header>
                 <div className="farmer-reputation-review-list">
                   {visibleRatings.map((rating) => {
-                    const rater = ratersById[rating.raterId];
+                    const rater = ratersById[rating.raterId] || rating.rater;
                     const raterName = rater?.organizationName || rater?.name
                       || (rating.raterRole === 'stakeholder' ? 'Partner organization' : 'Buyer');
+                    const stakeholderAccountMeta = rating.raterRole === 'stakeholder'
+                      ? [
+                          rater?.organizationName && rater?.name && rater.name !== rater.organizationName ? rater.name : '',
+                          rater?.organizationType,
+                          rater?.municipality,
+                        ].filter(Boolean).join(' · ')
+                      : '';
                     const order = orders.find((entry) => entry.id === rating.orderId);
-                    const verificationLabel = rating.raterRole === 'stakeholder' ? 'Verified Partner' : 'Verified Buyer';
+                    const productLabel = order?.productName || rating.productName || '';
+                    const verificationLabel = rating.raterRole === 'stakeholder' ? 'Verified Stakeholder' : 'Verified Buyer';
                     return (
                       <article key={rating.id} className="farmer-reputation-review">
                         <header className="farmer-reputation-review-header">
-                          <span className="farmer-reputation-avatar" aria-hidden="true">{getInitials(raterName)}</span>
+                          <span className="farmer-reputation-avatar" aria-hidden="true">
+                            {rater?.avatarUrl ? <img src={rater.avatarUrl} alt="" /> : getInitials(raterName)}
+                          </span>
                           <div className="farmer-reputation-review-identity">
                             <strong>{raterName}</strong>
+                            {stakeholderAccountMeta ? (
+                              <span className="farmer-reputation-account-meta">{stakeholderAccountMeta}</span>
+                            ) : null}
                             <span className="farmer-reputation-verified"><BadgeCheck size={13} /> {verificationLabel}</span>
                           </div>
                           <time className="farmer-reputation-date" dateTime={rating.createdAt}>
@@ -163,8 +193,8 @@ export default function FarmerReviewsPanel({ farmerId, orders = [] }) {
                         <div className="farmer-reputation-review-rating" aria-label={`${rating.rating} out of 5 stars`}>
                           <StarRating value={rating.rating} size={16} />
                         </div>
-                        {order?.productName ? (
-                          <p className="farmer-reputation-product"><span>Product:</span> {order.productName}</p>
+                        {productLabel ? (
+                          <p className="farmer-reputation-product"><span>Product:</span> {productLabel}</p>
                         ) : null}
                         <p className={`farmer-reputation-comment${rating.comment ? '' : ' is-empty'}`}>
                           {rating.comment ? `“${rating.comment}”` : 'No written review'}
@@ -177,6 +207,16 @@ export default function FarmerReviewsPanel({ farmerId, orders = [] }) {
                               onClick={() => setIsRatingsOpen(false)}
                             >
                               View order <span aria-hidden="true">→</span>
+                            </Link>
+                          </footer>
+                        ) : rating.raterRole === 'stakeholder' && rating.raterId ? (
+                          <footer className="farmer-reputation-review-footer">
+                            <span>Donation review</span>
+                            <Link
+                              to={`/messages/direct/${rating.raterId}`}
+                              onClick={() => setIsRatingsOpen(false)}
+                            >
+                              Message stakeholder <span aria-hidden="true">→</span>
                             </Link>
                           </footer>
                         ) : null}
