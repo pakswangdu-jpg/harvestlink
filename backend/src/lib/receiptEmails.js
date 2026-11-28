@@ -3,6 +3,7 @@ import { createFinalReceiptMessage, sendFinalReceiptEmail } from './email.js';
 import { loadOrderReceipt } from './orderReceipt.js';
 import { isFinalReceiptReady } from '../../shared/receipt.js';
 import { serializeOrder } from './serialize.js';
+import { createThrottledLogger, getNetworkErrorCode } from './resilientFetch.js';
 
 const MISSING_MIGRATION_CODES = new Set(['PGRST202', '42883', '42P01']);
 
@@ -18,7 +19,9 @@ export async function processReceiptEmails({ db = supabaseAdmin, send = sendFina
     if (isMissingReceiptMigration(error)) {
       throw new Error('Receipt email queue unavailable. Apply the final-transaction-receipts migration.');
     }
-    throw new Error(`Receipt email check failed: ${error.message || 'temporary connection error'}`);
+    const causeCode = getNetworkErrorCode(error);
+    const suffix = causeCode ? ` (${causeCode})` : '';
+    throw new Error(`Receipt email check failed: ${error.message || 'temporary connection error'}${suffix}`);
   }
   for (const job of jobs || []) {
     const save = async patch => {
@@ -57,16 +60,42 @@ export async function processReceiptEmails({ db = supabaseAdmin, send = sendFina
   }
 }
 
-export function startReceiptEmailJob({ run = processReceiptEmails, intervalMs = 15000, logger = console } = {}) {
+export function startReceiptEmailJob({
+  run = processReceiptEmails, intervalMs = 15000, initialDelayMs = 0, logger = console,
+} = {}) {
   let running = false;
   let stopped = false;
+  let initialTimer = null;
+  const throttled = createThrottledLogger({ cooldownMs: 5 * 60 * 1000, logger });
   const tick = async () => {
     if (running || stopped) return;
     running = true;
-    try { await run(); } catch (error) { logger.error(error.message); } finally { running = false; }
+    try {
+      await run();
+      throttled.recover('receipt-emails', 'Receipt email worker connectivity restored.');
+    } catch (error) {
+      throttled.error('receipt-emails', error.message);
+    } finally {
+      running = false;
+    }
   };
   const timer = setInterval(() => { void tick(); }, intervalMs);
   timer.unref?.();
-  void tick();
-  return () => { stopped = true; clearInterval(timer); };
+  if (initialDelayMs > 0) {
+    initialTimer = setTimeout(() => {
+      initialTimer = null;
+      void tick();
+    }, initialDelayMs);
+    initialTimer.unref?.();
+  } else {
+    void tick();
+  }
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+    if (initialTimer) {
+      clearTimeout(initialTimer);
+      initialTimer = null;
+    }
+  };
 }

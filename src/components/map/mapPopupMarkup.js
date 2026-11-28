@@ -97,8 +97,6 @@ export function buildMapPopup({
   products,
   links = [],
   fullAddress = false,
-  detailsMarkerKey = '',
-  detailsLabel = 'See details',
 }) {
   const locationLabel = fullAddress
     ? formatFullAddress(address, barangay, municipality, zipCode)
@@ -126,10 +124,6 @@ export function buildMapPopup({
     ? `<a class="map-popup-row map-popup-phone map-popup-phone-link" href="tel:${escapeAttribute(normalizedPhone.replace(/\s+/g, ''))}">${popupIcon('phone')}<span>${escapedPhone}</span></a>`
     : '';
 
-  const detailsButtonMarkup = detailsMarkerKey
-    ? `<button type="button" class="map-popup-details-btn" data-details-marker-key="${escapeAttribute(detailsMarkerKey)}">${popupIcon('user')}<span>${escapeAttribute(detailsLabel)}</span>${popupIcon('chevron', 'map-popup-chevron')}</button>`
-    : '';
-
   return (
     `<div class="map-popup">` +
     (badges ? `<div class="map-popup-badges">${badges}</div>` : '') +
@@ -143,7 +137,6 @@ export function buildMapPopup({
       : '') +
     `<small class="map-popup-meta">${escapeAttribute(precision)}</small>` +
     (products ? `<span class="map-popup-products">${products}</span>` : '') +
-    detailsButtonMarkup +
     links.map(({ href, label, icon = 'message' }) => (
       `<a class="map-popup-contact" href="${escapeAttribute(href)}">${popupIcon(icon)}${escapeAttribute(label)}${popupIcon('chevron', 'map-popup-chevron')}</a>`
     )).join('') +
@@ -159,7 +152,6 @@ export function buildRoleMapPopup({
   isYou = false,
   productsHtml = '',
   links = [],
-  markerKey = '',
 }) {
   const roleMeta = ROLE_META[role] || { label: 'Member', tone: 'buyer' };
   const baseName = role === 'farmer'
@@ -213,7 +205,5 @@ export function buildRoleMapPopup({
     products: productsHtml,
     links,
     fullAddress: true,
-    detailsMarkerKey: markerKey,
-    detailsLabel: 'See details',
   });
 }

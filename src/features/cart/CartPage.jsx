@@ -7,10 +7,11 @@ import CartItemRow from '../../components/cart/CartItemRow';
 import { useAuth } from '../auth/AuthContext';
 import { useCart } from '../../contexts/CartContext';
 import { getProductById } from '../../services/productService';
-import { formatCurrency } from '../../utils/formatters';
+import { getOrdersByBuyer, isOrderAwaitingBuyerConfirmation } from '../../services/orderService';
+import { formatCurrency, shortOrderId } from '../../utils/formatters';
 import { getNavItemsForRole } from '../../utils/navItemsByRole';
 import { getApplicableUnitPrice } from '../../../backend/shared/pricing.js';
-import { EXPIRED_PRODUCT_ERROR_CODE, isProductExpired } from '../../utils/constants';
+import { EXPIRED_PRODUCT_ERROR_CODE, ORDERING_ROLES, isProductExpired } from '../../utils/constants';
 
 
 
@@ -24,6 +25,22 @@ export default function CartPage() {
   const navItems = getNavItemsForRole(currentUser.role);
   const [productsById, setProductsById] = useState({});
   const [expiredById, setExpiredById] = useState({});
+  const [pendingConfirmationOrder, setPendingConfirmationOrder] = useState(null);
+
+  useEffect(() => {
+    if (!ORDERING_ROLES.includes(currentUser.role)) return undefined;
+    let cancelled = false;
+    getOrdersByBuyer(currentUser.id)
+      .then((orders) => {
+        if (cancelled) return;
+        const blocking = (Array.isArray(orders) ? orders : []).find(isOrderAwaitingBuyerConfirmation) || null;
+        setPendingConfirmationOrder(blocking);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser.id, currentUser.role]);
 
 
 
@@ -84,6 +101,20 @@ export default function CartPage() {
       title="My Cart"
       subtitle="Review your items before proceeding to checkout."
     >
+      {pendingConfirmationOrder ? (
+        <div className="form-alert warning" role="alert">
+          <div>
+            <strong>Confirm your delivered order before placing a new one</strong>
+            <p>
+              Please click &ldquo;Got it&rdquo; / confirm receipt on order #HL-{shortOrderId(pendingConfirmationOrder.id)}
+              {pendingConfirmationOrder.productName ? ` (${pendingConfirmationOrder.productName})` : ''} before checking out.
+            </p>
+          </div>
+          <Link className="btn btn-primary btn-sm" to={`/orders/${pendingConfirmationOrder.id}`}>
+            Open Order &amp; Confirm
+          </Link>
+        </div>
+      ) : null}
       {!loading && !items.length ? (
         <EmptyState
           icon={ShoppingCart}
@@ -111,6 +142,7 @@ export default function CartPage() {
                   quantity={item.quantity}
                   product={productsById[item.productId] || null}
                   isExpired={Boolean(expiredById[item.productId])}
+                  checkoutDisabled={Boolean(pendingConfirmationOrder)}
                   onUpdateQuantity={(nextQuantity) => {
                     const product = productsById[item.productId];
                     updateQuantity(item.productId, nextQuantity, product?.quantity);

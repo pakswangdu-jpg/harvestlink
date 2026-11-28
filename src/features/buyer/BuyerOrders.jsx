@@ -11,7 +11,15 @@ import OrderReasonDialog from '../../components/orders/OrderReasonDialog';
 import PaymentMethodLabel from '../../components/common/PaymentMethodLabel';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { advanceDelivery, cancelOrder, getOrdersByBuyer, isCancellable } from '../../services/orderService';
+import {
+  advanceDelivery,
+  advanceWholesaleDelivery,
+  cancelOrder,
+  getOrdersByBuyer,
+  isCancellable,
+  isOrderAwaitingBuyerConfirmation,
+} from '../../services/orderService';
+import { usesSharedArrangedDelivery } from '../../../backend/shared/wholesaleDelivery.js';
 import { ManualLalamoveTrackingLink } from '../../components/orders/ManualLalamoveTracking';
 import { LALAMOVE_QUOTE_LABELS } from '../../services/lalamoveService';
 import { ONLINE_PAYMENT_METHODS } from '../../utils/constants';
@@ -196,11 +204,11 @@ function OrderActions({ order, onCancel, onConfirmReceived }) {
     );
   }
 
-  if (stage === 'delivered') {
+  if (stage === 'delivered' || isOrderAwaitingBuyerConfirmation(order)) {
     return (
       <div className="order-actions">
         <OrderActionButton to={`/orders/${order.id}`} icon={MapPin}>Track</OrderActionButton>
-        <OrderActionButton variant="primary" icon={CheckCircle2} onClick={() => onConfirmReceived(order)}>Confirm Received</OrderActionButton>
+        <OrderActionButton variant="primary" icon={CheckCircle2} onClick={() => onConfirmReceived(order)}>Got it</OrderActionButton>
       </div>
     );
   }
@@ -270,6 +278,15 @@ export default function BuyerOrders() {
       showToast({ type: 'error', message: actionError.message });
       return false;
     }
+  };
+
+  const confirmReceived = (target) => {
+    const isWholesaleManual = usesSharedArrangedDelivery(target)
+      && !['farmer_delivery', 'buyer_pickup'].includes(target.deliveryMethod);
+    return run(
+      () => (isWholesaleManual ? advanceWholesaleDelivery(target.id, 'completed') : advanceDelivery(target.id)),
+      'The order is received! Thank you for confirming.',
+    );
   };
 
   const confirmCancel = async (reason) => {
@@ -501,7 +518,7 @@ export default function BuyerOrders() {
                             <OrderActions
                               order={order}
                               onCancel={setCancelTarget}
-                              onConfirmReceived={(target) => run(() => advanceDelivery(target.id), 'The order is received! Thank you for confirming.')}
+                              onConfirmReceived={confirmReceived}
                             />
                             <ManualLalamoveTrackingLink order={order} />
                           </td>
@@ -546,7 +563,7 @@ export default function BuyerOrders() {
                         <OrderActions
                           order={order}
                           onCancel={setCancelTarget}
-                          onConfirmReceived={(target) => run(() => advanceDelivery(target.id), 'The order is received! Thank you for confirming.')}
+                          onConfirmReceived={confirmReceived}
                         />
                         <ManualLalamoveTrackingLink order={order} />
                       </div>

@@ -102,3 +102,55 @@ test('a backlog is processed in bounded batches without losing cache invalidatio
   assert.equal(runs, 2);
   assert.equal(invalidated.length, 501);
 });
+
+test('failed inactivity sweeps retry quickly with network error details and log recovery', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const errors = [];
+  const infos = [];
+  let attempts = 0;
+  const stop = startInactivitySuspensionJob({
+    intervalMs: 60 * 60 * 1000,
+    retryDelayMs: 5000,
+    initialDelayMs: 1000,
+    run: async () => {
+      attempts += 1;
+      if (attempts <= 2) {
+        const err = new Error('Unable to check account inactivity. Please try again.');
+        err.cause = Object.assign(new TypeError('fetch failed'), {
+          cause: Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' }),
+        });
+        throw err;
+      }
+      return [];
+    },
+    logger: {
+      error: (...args) => errors.push(args.join(' ')),
+      info: (...args) => infos.push(args.join(' ')),
+    },
+  });
+  t.after(stop);
+
+  // Staggered startup has not run before initialDelayMs
+  await flush();
+  assert.equal(attempts, 0);
+
+  // Startup attempt fails -> logs network code and schedules 5s retry (not 60m)
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.equal(attempts, 1);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /UND_ERR_CONNECT_TIMEOUT/);
+
+  // First retry fails (suppressed from flooding console), schedules 10s backoff retry
+  t.mock.timers.tick(5000);
+  await flush();
+  assert.equal(attempts, 2);
+  assert.equal(errors.length, 1);
+
+  // Second retry succeeds -> logs recovery with total failed checks
+  t.mock.timers.tick(10000);
+  await flush();
+  assert.equal(attempts, 3);
+  assert.equal(infos.length, 1);
+  assert.match(infos[0], /connectivity restored.*2 failed checks/);
+});

@@ -182,21 +182,35 @@ export function validateProductForm(values, availableUnits, existing = null) {
   if (!required(values.name)) errors.name = 'Choose or specify a product.';
   if (!required(values.category)) errors.category = 'Choose a category.';
   if (!['A', 'B'].includes(values.grade)) errors.grade = 'Choose a grade.';
+  const quantity = toPositiveNumber(values.quantity);
   if (!values.isDonation) {
     if (!['retail', 'wholesale'].includes(values.sellingType)) errors.sellingType = 'Choose a sales type.';
-    if (toPositiveNumber(values.price) === null) errors.price = 'Enter a positive price.';
+    if (!required(values.price)) errors.price = 'Enter a selling price.';
+    else if (toPositiveNumber(values.price) === null) errors.price = 'Price must be greater than 0.';
 
-
-
-
-
-    if (toPositiveNumber(values.costPrice) === null) {
+    if (!required(values.costPrice)) {
       errors.costPrice = 'Enter your cost per unit so your profit can be calculated for this sale.';
+    } else if (toPositiveNumber(values.costPrice) === null) {
+      errors.costPrice = 'Cost per unit must be greater than 0.';
     }
     if (values.sellingType === 'wholesale') {
       const moq = toPositiveNumber(values.moq);
-      if (moq === null) errors.moq = 'Enter a positive minimum order quantity.';
-      else if (moq > Number(values.quantity)) errors.moq = 'MOQ cannot exceed the quantity available.';
+      if (!required(values.moq)) errors.moq = 'Enter a minimum order quantity.';
+      else if (moq === null) errors.moq = 'Minimum order quantity must be greater than 0.';
+      else if (quantity !== null && moq > quantity) errors.moq = 'MOQ cannot exceed the quantity available.';
+
+      if (required(values.handlingCostPerOrder)) {
+        const handlingCost = Number(values.handlingCostPerOrder);
+        if (!Number.isFinite(handlingCost) || handlingCost < 0) {
+          errors.handlingCostPerOrder = 'Handling cost cannot be negative.';
+        }
+      }
+      if (required(values.targetProfitMargin)) {
+        const margin = Number(values.targetProfitMargin);
+        if (!Number.isFinite(margin) || margin <= 0 || margin >= 100) {
+          errors.targetProfitMargin = 'Target profit margin must be greater than 0 and less than 100%.';
+        }
+      }
     }
     if (values.wholesaleEnabled && values.sellingType === 'retail') {
       const retailPrice = Number((Number(values.price) * (1 - (Number(values.discountPercent) || 0) / 100)).toFixed(2));
@@ -205,8 +219,9 @@ export function validateProductForm(values, availableUnits, existing = null) {
   }
   if (!required(values.unit)) errors.unit = 'Choose a unit.';
   else if (Array.isArray(availableUnits) && !availableUnits.includes(values.unit)) errors.unit = 'Choose a unit valid for this product.';
-  else if (!values.isDonation && !hasFixedConversion(values.unit) && toPositiveNumber(values.kgPerUnit) === null) {
-    errors.kgPerUnit = `Enter how many kg 1 ${values.unit} is.`;
+  else if (!values.isDonation && !hasFixedConversion(values.unit)) {
+    if (!required(values.kgPerUnit)) errors.kgPerUnit = `Enter how many kg 1 ${values.unit} is.`;
+    else if (toPositiveNumber(values.kgPerUnit) === null) errors.kgPerUnit = `Weight per ${values.unit} must be greater than 0.`;
   }
   if (!values.isDonation && !errors.unit && !errors.kgPerUnit) {
     const kgPerUnit = resolvableKgPerUnit(values.unit, values.kgPerUnit);
@@ -225,11 +240,17 @@ export function validateProductForm(values, availableUnits, existing = null) {
   }
   if (!values.isDonation && required(values.discountPercent)) {
     const discountPercent = Number(values.discountPercent);
-    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
-      errors.discountPercent = 'Enter a value between 0 and 100.';
+    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent >= 100) {
+      errors.discountPercent = 'Enter a discount between 0 and 99.99%.';
+    } else if (!errors.price) {
+      const discountedPrice = Number((Number(values.price) * (1 - discountPercent / 100)).toFixed(2));
+      if (!(discountedPrice > 0)) {
+        errors.discountPercent = 'Discount cannot reduce the selling price to ₱0.';
+      }
     }
   }
-  if (toPositiveNumber(values.quantity) === null) errors.quantity = 'Enter a positive quantity.';
+  if (!required(values.quantity)) errors.quantity = 'Enter the quantity available.';
+  else if (quantity === null) errors.quantity = 'Quantity must be greater than 0.';
   if (values.isDonation) {
     if (!required(values.expirationDate)) errors.expirationDate = 'Choose an expiration date for this donation.';
     if (!required(values.expirationTime)) errors.expirationTime = 'Choose an expiration time for this donation.';
@@ -245,7 +266,9 @@ export function validateProductForm(values, availableUnits, existing = null) {
     if (new Date(values.expirationDate) < today) errors.expirationDate = 'Expiration date cannot be in the past.';
   }
   if (!required(values.location)) errors.location = 'Enter the product location.';
-  if (!required(values.image)) errors.image = 'Add a product photo before listing.';
+  const hasPhoto = required(values.image)
+    || (Array.isArray(values.imageUrls) && values.imageUrls.some((url) => required(url)));
+  if (!hasPhoto) errors.image = 'Add a product photo before listing.';
   return errors;
 }
 

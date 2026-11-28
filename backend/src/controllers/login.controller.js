@@ -2,7 +2,10 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../lib/supabaseClient.js';
 import { ApiError } from '../lib/ApiError.js';
 import { assertAccountActive } from '../lib/accountInactivity.js';
+import { createResilientFetch, isTransientNetworkError } from '../lib/resilientFetch.js';
 import { verifyRecaptchaToken } from '../lib/recaptcha.js';
+
+const authFetch = createResilientFetch({ retries: 2, retryDelayMs: 250, maxRetryDelayMs: 2000, jitterMs: 150 });
 
 function loginError(message, status, code) {
   const error = new ApiError(message, status);
@@ -26,6 +29,7 @@ export async function login(req, res) {
 
   const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    global: { fetch: authFetch },
   });
   let result;
   try {
@@ -38,7 +42,7 @@ export async function login(req, res) {
     if (error.message?.toLowerCase().includes('email not confirmed')) {
       throw loginError('Email not confirmed', 401, 'email_not_confirmed');
     }
-    if (error.status >= 500 || error.status === 429) {
+    if (error.status >= 500 || error.status === 429 || error.status === 0 || isTransientNetworkError(error)) {
       throw loginError('Sign-in is temporarily unavailable. Please try again later.', 503, 'AUTH_SERVICE_UNAVAILABLE');
     }
     req.loginOutcome = 'invalid-credentials';

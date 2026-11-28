@@ -42,7 +42,7 @@ export default function DiscountCalculator({
   const trimmed = percent.trim();
   const numericPercent = trimmed === '' ? 0 : Number(trimmed);
   const isValidNumber = trimmed === '' || Number.isFinite(numericPercent);
-  const isInRange = isValidNumber && numericPercent >= 0 && numericPercent <= 100;
+  const isInRange = isValidNumber && numericPercent >= 0 && numericPercent < 100;
 
 
 
@@ -89,7 +89,7 @@ export default function DiscountCalculator({
           type="number"
           inputMode="decimal"
           min="0"
-          max="100"
+          max="99.99"
           step="0.01"
           value={percent}
           onChange={(event) => {
@@ -102,7 +102,7 @@ export default function DiscountCalculator({
         <span>%</span>
       </div>
       {!isInRange ? (
-        <p className="field-error">Enter a value between 0 and 100.</p>
+        <p className="field-error">Enter a discount between 0 and 99.99%.</p>
       ) : (
         <p className="discount-calculator-status">
           {hasError ? saveResult.error : !isSynced ? 'Saving…' : saveResult.status === 'saved' ? 'Saved' : null}

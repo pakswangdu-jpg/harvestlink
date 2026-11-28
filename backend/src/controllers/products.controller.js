@@ -68,6 +68,12 @@ function titleCaseName(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function parsePositiveInput(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function todayInCebu() {
   return getTodayInPhilippines();
 }
@@ -302,60 +308,97 @@ function throwDuplicateListingError(duplicate) {
 }
 
 export async function createProduct(req, res) {
-  const values = req.body;
+  const values = req.body || {};
   const listingName = typeof values.name === 'string' ? values.name : '';
   if (containsProhibitedListingText(listingName, values.description)) {
     await deactivateForProhibitedListing(req, null, listingName);
   }
+  if (!listingName.trim()) throw new ApiError('Choose or specify a product.', 400);
   await assertValidCategoryAndUnit(values);
+
+  const grade = values.grade ?? 'A';
+  if (!['A', 'B'].includes(grade)) throw new ApiError('Choose a valid grade.', 400);
+
+  const sellingType = values.sellingType || 'retail';
+  if (!['retail', 'wholesale'].includes(sellingType)) throw new ApiError('Choose a valid sales type.', 400);
+
+  const location = typeof values.location === 'string' ? values.location.trim() : '';
+  if (!location) throw new ApiError('Enter the product location.', 400);
+
+  const quantity = parsePositiveInput(values.quantity);
+  if (quantity === null) throw new ApiError('Quantity must be greater than 0.', 400);
+
+  let basePrice = 0;
+  let costPrice = null;
+  let moq = null;
+  if (!values.isDonation) {
+    basePrice = parsePositiveInput(values.price);
+    if (basePrice === null) throw new ApiError('Price must be greater than 0.', 400);
+
+    if (Object.hasOwn(values, 'costPrice')) {
+      costPrice = parsePositiveInput(values.costPrice);
+      if (costPrice === null) throw new ApiError('Cost per unit must be greater than 0.', 400);
+    }
+
+    if (sellingType === 'wholesale') {
+      moq = parsePositiveInput(values.moq);
+      if (moq === null) throw new ApiError('Minimum order quantity must be greater than 0.', 400);
+      if (moq > quantity) throw new ApiError('MOQ cannot exceed the quantity available.', 400);
+    }
+
+    if (values.kgPerUnit !== undefined && values.kgPerUnit !== null && String(values.kgPerUnit).trim() !== ''
+        && parsePositiveInput(values.kgPerUnit) === null) {
+      throw new ApiError('Weight per unit must be greater than 0.', 400);
+    }
+
+    if (values.expirationDate && isExpiredDate(values.expirationDate)) {
+      throw new ApiError('Expiration date cannot be in the past.', 400);
+    }
+  }
 
   const kgPerUnit = resolveKgPerUnit(values.unit, values.kgPerUnit);
   const marketReference = values.isDonation
     ? null
     : await getServerPriceReviewReference(values.name, values.unit, kgPerUnit);
 
-
-
-
   if (!values.isDonation) {
-    assertPlausiblePricePerKg('Cost per unit', values.costPrice, kgPerUnit);
-    assertPlausiblePricePerKg('Price', values.price, kgPerUnit);
+    assertPlausiblePricePerKg('Cost per unit', costPrice, kgPerUnit);
+    assertPlausiblePricePerKg('Price', basePrice, kgPerUnit);
   }
 
-
-
-
-
-
-  let price = Number(values.price);
+  let price = basePrice;
   let originalPrice = null;
   let discountPercent = null;
   const hasDiscountInput = values.discountPercent !== undefined && values.discountPercent !== null && String(values.discountPercent).trim() !== '';
   if (!values.isDonation && hasDiscountInput) {
     const requestedDiscount = Number(values.discountPercent);
-    if (!Number.isFinite(requestedDiscount) || requestedDiscount < 0 || requestedDiscount > 100) {
-      throw new ApiError('Discount percent must be between 0 and 100.', 400);
+    if (!Number.isFinite(requestedDiscount) || requestedDiscount < 0 || requestedDiscount >= 100) {
+      throw new ApiError('Discount percent must be between 0 and 99.99.', 400);
     }
     if (requestedDiscount > 0) {
       originalPrice = price;
       discountPercent = requestedDiscount;
       price = Number((originalPrice * (1 - requestedDiscount / 100)).toFixed(2));
+      if (!(price > 0)) throw new ApiError('Discount cannot reduce the selling price to ₱0.', 400);
     }
   }
   const { wholesalePrice, wholesaleMinQuantity } = resolveWholesalePricing(values, {
-    price, quantity: Number(values.quantity), unit: values.unit,
-    sellingType: values.sellingType || 'retail', kgPerUnit,
+    price, quantity, unit: values.unit,
+    sellingType, kgPerUnit,
   });
   const imageUrls = getProductImageUrls(values);
+  if ((Object.hasOwn(values, 'image') || Object.hasOwn(values, 'imageUrls')) && imageUrls.length === 0) {
+    throw new ApiError('Add a product photo before listing.', 400);
+  }
 
   const now = new Date().toISOString();
   const row = {
     farmer_id: req.profile.id,
-    name: titleCaseName(values.name),
+    name: titleCaseName(listingName),
     category: values.category,
-    grade: values.grade || 'A',
-    selling_type: values.sellingType || 'retail',
-    moq: values.sellingType === 'wholesale' ? Number(values.moq) : null,
+    grade,
+    selling_type: sellingType,
+    moq,
     price,
     original_price: originalPrice,
     discount_percent: discountPercent,
@@ -363,14 +406,14 @@ export async function createProduct(req, res) {
     wholesale_min_quantity: wholesaleMinQuantity,
     unit: values.unit,
     kg_per_unit: values.unit === 'kg' ? null : kgPerUnit,
-    quantity: Number(values.quantity),
-    location: values.location.trim(),
+    quantity,
+    location,
     description: values.description?.trim() || '',
     image_url: imageUrls[0] || null,
     image_urls: imageUrls,
     status: values.isDonation ? 'inactive' : 'active',
-    price_review: buildPriceReview(marketReference, values.price, null, kgPerUnit),
-    cost_price: values.costPrice ? Number(values.costPrice) : null,
+    price_review: buildPriceReview(marketReference, basePrice, null, kgPerUnit),
+    cost_price: costPrice,
     expiration_date: values.expirationDate || null,
     created_at: now,
     updated_at: now,
@@ -403,11 +446,27 @@ export async function updateProduct(req, res) {
   const existing = await fetchProductOr404(req.params.id);
   assertOwnership(req, existing);
 
-  const values = req.body;
+  const values = req.body || {};
   const listingName = values.name ?? existing.name;
   const listingDescription = values.description ?? existing.description;
   if (containsProhibitedListingText(listingName, listingDescription)) {
     await deactivateForProhibitedListing(req, existing.id, listingName);
+  }
+  if (values.name !== undefined && !String(values.name ?? '').trim()) {
+    throw new ApiError('Choose or specify a product.', 400);
+  }
+  if (values.location !== undefined && !String(values.location ?? '').trim()) {
+    throw new ApiError('Enter the product location.', 400);
+  }
+  if (values.grade !== undefined && !['A', 'B'].includes(values.grade)) {
+    throw new ApiError('Choose a valid grade.', 400);
+  }
+  if (values.sellingType !== undefined && !['retail', 'wholesale'].includes(values.sellingType)) {
+    throw new ApiError('Choose a valid sales type.', 400);
+  }
+  if (values.kgPerUnit !== undefined && values.kgPerUnit !== null && String(values.kgPerUnit).trim() !== ''
+      && parsePositiveInput(values.kgPerUnit) === null) {
+    throw new ApiError('Weight per unit must be greater than 0.', 400);
   }
   const unit = values.unit ?? existing.unit;
   const category = values.category ?? existing.category;
@@ -419,12 +478,15 @@ export async function updateProduct(req, res) {
     unit,
     kgPerUnit,
   );
+  if (values.price !== undefined && parsePositiveInput(values.price) === null) {
+    throw new ApiError('Price must be greater than 0.', 400);
+  }
   const rawPrice = values.price !== undefined ? Number(values.price) : Number(existing.original_price ?? existing.price);
   const rawDiscount = values.discountPercent !== undefined
     ? (values.discountPercent === '' || values.discountPercent === null ? 0 : Number(values.discountPercent))
     : Number(existing.discount_percent || 0);
-  if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || rawDiscount > 100) {
-    throw new ApiError('Discount percent must be between 0 and 100.', 400);
+  if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || rawDiscount >= 100) {
+    throw new ApiError('Discount percent must be between 0 and 99.99.', 400);
   }
   const hasDiscount = rawDiscount > 0;
   const originalPrice = hasDiscount ? rawPrice : null;
@@ -432,13 +494,33 @@ export async function updateProduct(req, res) {
   const price = hasDiscount
     ? Number((rawPrice * (1 - rawDiscount / 100)).toFixed(2))
     : (values.price !== undefined ? rawPrice : Number(existing.price));
+  if (hasDiscount && !(price > 0)) {
+    throw new ApiError('Discount cannot reduce the selling price to ₱0.', 400);
+  }
+  if (values.quantity !== undefined && parsePositiveInput(values.quantity) === null) {
+    throw new ApiError('Quantity must be greater than 0.', 400);
+  }
   const quantity = values.quantity !== undefined ? Number(values.quantity) : Number(existing.quantity);
   const sellingType = values.sellingType ?? existing.selling_type;
-  const costPrice = values.costPrice !== undefined ? (values.costPrice ? Number(values.costPrice) : null) : existing.cost_price;
+  if (values.costPrice !== undefined && parsePositiveInput(values.costPrice) === null) {
+    throw new ApiError('Cost per unit must be greater than 0.', 400);
+  }
+  const costPrice = values.costPrice !== undefined ? Number(values.costPrice) : existing.cost_price;
+  let moq = null;
+  if (sellingType === 'wholesale') {
+    moq = parsePositiveInput(values.moq !== undefined ? values.moq : existing.moq);
+    if (moq === null) throw new ApiError('Minimum order quantity must be greater than 0.', 400);
+    if (values.moq !== undefined && moq > quantity) {
+      throw new ApiError('MOQ cannot exceed the quantity available.', 400);
+    }
+  }
   const { wholesalePrice, wholesaleMinQuantity } = resolveWholesalePricing(values, {
     price, quantity, unit, sellingType, kgPerUnit,
   }, existing);
   const imageUrls = getProductImageUrls(values, existing);
+  if ((values.image !== undefined || values.imageUrls !== undefined) && imageUrls.length === 0) {
+    throw new ApiError('Add a product photo before listing.', 400);
+  }
 
 
 
@@ -462,7 +544,7 @@ export async function updateProduct(req, res) {
     category,
     grade: values.grade ?? existing.grade,
     selling_type: sellingType,
-    moq: sellingType === 'wholesale' ? Number(values.moq ?? existing.moq) : null,
+    moq,
     price,
     original_price: originalPrice,
     discount_percent: discountPercent,
@@ -544,12 +626,15 @@ export async function applyDiscount(req, res) {
   const percent = Number(req.body.percent);
 
 
-  if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
-    throw new ApiError('Discount percent must be between 1 and 100.', 400);
+  if (!Number.isFinite(percent) || percent <= 0 || percent >= 100) {
+    throw new ApiError('Discount percent must be greater than 0 and less than 100.', 400);
   }
 
   const originalPrice = existing.original_price ?? existing.price;
   const discountedPrice = Number((originalPrice * (1 - percent / 100)).toFixed(2));
+  if (!(discountedPrice > 0)) {
+    throw new ApiError('Discount cannot reduce the selling price to ₱0.', 400);
+  }
   if (existing.wholesale_price != null && existing.wholesale_price >= discountedPrice) {
     throw new ApiError('Discount would make the retail price no higher than the wholesale price. Update wholesale pricing first.', 400);
   }

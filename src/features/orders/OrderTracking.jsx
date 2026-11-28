@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, BadgeCheck, Camera, Check, CheckCircle2, Clock3, Copy, FileText, Info, Map, MapPin, MessageCircle, Navigation, Package, RotateCcw, Truck, Video, X,
+  ArrowLeft, BadgeCheck, Bell, Camera, Check, CheckCircle2, Clock3, Copy, FileText, Info, Map, MapPin, MessageCircle, Navigation, Package, RotateCcw, Truck, Video, X,
 } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import AppShell from '../../components/layout/AppShell';
@@ -34,13 +34,14 @@ import {
   advanceDelivery,
   advanceWholesaleDelivery,
   cancelOrder,
-  getDeliverySequence,
   getDeliveryTrackingStatus,
   getLiveTransitProgress,
   getNextDeliveryStatus,
   getOrderById,
   getOrderTrackingProfiles,
   isCancellable,
+  isFarmerDeliveryNotifyStep,
+  isOrderAwaitingBuyerConfirmation,
   mapOrderRealtimeRow,
   updateOrderStatus,
 } from '../../services/orderService';
@@ -516,13 +517,10 @@ export default function OrderTracking() {
   };
   const nextStep = isWholesaleManualFlow ? wholesaleNextStep : getNextDeliveryStatus(order);
   const isTrackable = order.status === 'confirmed' || order.status === 'completed';
-  const deliverySequence = getDeliverySequence(order.deliveryMethod);
-
-
-
+  const isFarmerNotifyNextStep = !isWholesaleManualFlow && isFarmerDeliveryNotifyStep(order);
   const isFinalNextStep = isWholesaleManualFlow
     ? wholesaleNextStep === 'completed'
-    : Boolean(nextStep && deliverySequence[deliverySequence.length - 1] === nextStep);
+    : isOrderAwaitingBuyerConfirmation(order);
   const { isNearDestination } = transit;
   const isPickup = order.deliveryMethod === 'buyer_pickup';
   const isCourier = order.deliveryMethod === 'courier';
@@ -816,16 +814,39 @@ export default function OrderTracking() {
                     setIsStartDeliveryDialogOpen(true);
                     return;
                   }
+                  if (isFarmerNotifyNextStep) {
+                    run(
+                      () => advanceDelivery(order.id),
+                      'Buyer notified that your order has arrived. Waiting for the buyer to click "Got it".',
+                    );
+                    return;
+                  }
                   run(() => advanceDelivery(order.id), `Order marked "${DELIVERY_STEP_LABELS[nextStep]}".`);
                 }}>
                   {isWholesaleManualFlow ? (
                     <>{WHOLESALE_ACTION_LABELS[nextStep] || nextStep}</>
+                  ) : isFarmerNotifyNextStep ? (
+                    <><Bell size={15} /> Notify Buyer</>
                   ) : nextStep === 'out_for_delivery' ? (
                     <><Navigation size={15} /> Start Delivery</>
                   ) : (
                     <>Mark {DELIVERY_STEP_LABELS[nextStep]}</>
                   )}
                 </Button>
+              ) : null}
+
+              {isFarmer && order.status === 'confirmed' && order.deliveryMethod === 'farmer_delivery' && order.deliveryStatus === 'delivered' ? (
+                <p className="ot-cancellation-policy-note" role="status">
+                  <Bell size={15} aria-hidden="true" />
+                  <span>Buyer notified. Waiting for the buyer to click &ldquo;Got it&rdquo; to complete this order.</span>
+                </p>
+              ) : null}
+
+              {isBuyer && order.status === 'confirmed' && isFarmerNotifyNextStep ? (
+                <p className="ot-cancellation-policy-note" role="status">
+                  <Truck size={15} aria-hidden="true" />
+                  <span>Your order is on the way. &ldquo;Got it&rdquo; will be available once the farmer notifies you upon arrival.</span>
+                </p>
               ) : null}
 
               {isBuyer && order.status === 'confirmed' && isFinalNextStep ? (
@@ -1141,6 +1162,35 @@ export default function OrderTracking() {
                   <span>Estimated Travel Time</span>
                   <strong>{Number.isFinite(liveRoute?.etaMinutes) ? formatDurationMinutes(liveRoute.etaMinutes) : '—'}</strong>
                 </div>
+              </div>
+            ) : null}
+            {isFarmer && order.status === 'confirmed' && isFarmerNotifyNextStep ? (
+              <div className="form-actions">
+                <Button onClick={async () => {
+                  const notified = await run(
+                    () => advanceDelivery(order.id),
+                    'Buyer notified that your order has arrived. Waiting for the buyer to click "Got it".',
+                  );
+                  if (notified) setIsTrackingOpen(false);
+                }}>
+                  <Bell size={15} /> Notify Buyer
+                </Button>
+              </div>
+            ) : null}
+            {isBuyer && order.status === 'confirmed' && isFinalNextStep ? (
+              <div className="form-actions">
+                <Button onClick={async () => {
+                  const received = await run(
+                    () => advanceDelivery(order.id),
+                    'Order received. Thank you for confirming.',
+                  );
+                  if (received) {
+                    setIsTrackingOpen(false);
+                    setIsOrderThanksOpen(true);
+                  }
+                }}>
+                  <Check size={15} /> Got it
+                </Button>
               </div>
             ) : null}
           </section>

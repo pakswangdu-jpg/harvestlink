@@ -85,9 +85,20 @@ function AdminNetworkGate({ userId, pathname, entry = false }) {
 }
 
 export default function AdminProtectedRoute() {
-  const { currentUser, loading } = useAuth();
+  const { currentUser, loading, sessionStatus, refreshUser } = useAuth();
   const location = useLocation();
   if (loading) return <AccessScreen title="Checking Admin access" message="Restoring your session..." />;
+  if (!currentUser && sessionStatus === 'unverified_network') {
+    return (
+      <AccessScreen
+        title="Unable to verify session"
+        message="Temporary connection issue while verifying your session. Your sign-in is preserved."
+        retry={() => { void refreshUser(); }}
+        backTo="/"
+        backLabel="Back to HarvestLink"
+      />
+    );
+  }
   if (currentUser && currentUser.role !== 'admin') {
     const dashboard = ROLE_DASHBOARDS[currentUser.role];
     return <AccessScreen accountDenied title="404 - Page not found" message="The page you requested could not be found." backTo={dashboard || '/'} backLabel={dashboard ? 'Back to dashboard' : 'Back to HarvestLink'} />;

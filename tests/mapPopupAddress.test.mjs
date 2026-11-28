@@ -40,7 +40,7 @@ test('full donation address and profile fields are escaped in the map popup', ()
   assert.doesNotMatch(html, /<b>Unsafe<\/b>|<script>/);
 });
 
-test('role profile popup shows full details and a See details button', () => {
+test('role profile popup shows complete details without a See details button', () => {
   const html = buildRoleMapPopup({
     profile: {
       id: 'farmer-1',
@@ -59,7 +59,6 @@ test('role profile popup shows full details and a See details button', () => {
     role: 'farmer',
     coords: { lat: 10.31, lng: 123.95 },
     precision: 'Registered location',
-    markerKey: 'farmer:farmer-1',
     links: [{ href: '/messages/direct/farmer-1', label: 'Contact farmer' }],
   });
 
@@ -69,6 +68,5 @@ test('role profile popup shows full details and a See details button', () => {
   assert.match(html, /09171234567/);
   assert.match(html, /4\.9★ \(8\)/);
   assert.match(html, /3 active listings/);
-  assert.match(html, /data-details-marker-key="farmer:farmer-1"/);
-  assert.match(html, /See details/);
+  assert.doesNotMatch(html, /See details|data-details-marker-key/);
 });

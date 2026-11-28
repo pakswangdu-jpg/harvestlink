@@ -1,5 +1,10 @@
 import { apiClient } from './apiClient';
 import { DELIVERY_SEQUENCES, getMunicipalityCoords } from '../utils/constants';
+import {
+  getOrderNextDeliveryStep,
+  isFarmerDeliveryNotifyStep,
+  isOrderAwaitingBuyerConfirmation,
+} from '../../backend/shared/orderLifecycle.js';
 import { haversineKm, resolveRoutePoints } from '../utils/geo';
 import { isFreshLivePosition, positionFromOrder } from '../utils/liveTrackingPosition';
 import { getCachedRoadRoute } from './routingService';
@@ -190,6 +195,9 @@ export function getDeliveryTrackingStatus(order, isInTransit, isNearDestination)
 
 
   if (order.status === 'completed') return { key: 'delivered', label: isPickup ? 'Picked Up' : 'Delivered' };
+  if (order.status === 'confirmed' && order.deliveryStatus === 'delivered') {
+    return { key: 'delivered', label: 'Arrived — Confirm Receipt' };
+  }
 
 
 
@@ -334,11 +342,10 @@ export function getDeliverySequence(deliveryMethod) {
 }
 
 export function getNextDeliveryStatus(order) {
-  const sequence = getDeliverySequence(order.deliveryMethod);
-  const currentIndex = sequence.indexOf(order.deliveryStatus);
-  if (currentIndex === -1 || currentIndex === sequence.length - 1) return null;
-  return sequence[currentIndex + 1];
+  return getOrderNextDeliveryStep(order);
 }
+
+export { isFarmerDeliveryNotifyStep, isOrderAwaitingBuyerConfirmation };
 
 export function isCancellable(order) {
   return order.status === 'pending';

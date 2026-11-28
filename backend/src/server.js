@@ -66,16 +66,19 @@ async function tryListen(startPort, attempts = 5) {
 }
 
 tryListen(port).then(() => {
-  const stopReceiptJob = startReceiptEmailJob();
+  const stopReceiptJob = startReceiptEmailJob({ initialDelayMs: 1000 });
   httpServer.once('close', stopReceiptJob);
-  const stopDonationExpiryJob = startDonationExpiryJob();
+  const stopDonationExpiryJob = startDonationExpiryJob({ initialDelayMs: 3000 });
   httpServer.once('close', stopDonationExpiryJob);
-  const stopInactivityJob = startInactivitySuspensionJob({ onSuspended: (userId) => {
-    invalidateAuthCacheForUser(userId);
-    for (const socket of io.sockets.sockets.values()) {
-      if (socket.data.userId === userId) socket.disconnect(true);
-    }
-  } });
+  const stopInactivityJob = startInactivitySuspensionJob({
+    initialDelayMs: 5000,
+    onSuspended: (userId) => {
+      invalidateAuthCacheForUser(userId);
+      for (const socket of io.sockets.sockets.values()) {
+        if (socket.data.userId === userId) socket.disconnect(true);
+      }
+    },
+  });
   httpServer.once('close', stopInactivityJob);
 }).catch((err) => {
 

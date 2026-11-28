@@ -1,6 +1,8 @@
 
 
-import { isTransientNetworkError } from '../lib/resilientFetch.js';
+import { createThrottledLogger, describeNetworkError, isTransientNetworkError } from '../lib/resilientFetch.js';
+
+const errorLogger = createThrottledLogger({ cooldownMs: 5 * 60 * 1000 });
 
 const AUTH_EVENT_CODES = new Set([
   'CAPTCHA_REQUIRED',
@@ -28,7 +30,7 @@ export function errorHandler(err, req, res, next) { // eslint-disable-line no-un
     return res.status(403).json({ error: err.code, message: 'Admin access is not allowed from this network.' });
   }
   if (isTransientNetworkError(err)) {
-    console.warn('Temporary upstream connection reset:', err.cause?.code || err.message);
+    errorLogger.warn('upstream-reset', 'Temporary upstream connection error:', describeNetworkError(err));
     return res.status(503).json({
       code: 'UPSTREAM_UNAVAILABLE',
       error: 'Temporary connection reset. Please try again.',
@@ -39,6 +41,8 @@ export function errorHandler(err, req, res, next) { // eslint-disable-line no-un
     ...(err.code ? { code: err.code } : {}),
     ...(err.title ? { title: err.title } : {}),
     ...(err.existingProductId ? { existingProductId: err.existingProductId } : {}),
+    ...(err.pendingConfirmationOrderId ? { pendingConfirmationOrderId: err.pendingConfirmationOrderId } : {}),
+    ...(err.pendingConfirmationProductName ? { pendingConfirmationProductName: err.pendingConfirmationProductName } : {}),
     error: err.message || 'Something went wrong.',
   });
 }

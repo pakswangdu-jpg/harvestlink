@@ -9,7 +9,7 @@ import {
   isProductExpired,
 } from '../../utils/constants';
 
-export default function CartItemRow({ quantity, product, isExpired = false, onUpdateQuantity, onRemove }) {
+export default function CartItemRow({ quantity, product, isExpired = false, checkoutDisabled = false, onUpdateQuantity, onRemove }) {
   const productExpired = isExpired || Boolean(product && isProductExpired(product.expirationDate));
 
   if (!product) {
@@ -103,9 +103,9 @@ export default function CartItemRow({ quantity, product, isExpired = false, onUp
           <Link
             to={`/products/${product.id}`}
             state={{ quantity }}
-            className={`btn btn-primary btn-sm cart-item-checkout${!inStock ? ' btn-disabled' : ''}`}
-            aria-disabled={!inStock}
-            onClick={(event) => { if (!inStock) event.preventDefault(); }}
+            className={`btn btn-primary btn-sm cart-item-checkout${(!inStock || checkoutDisabled) ? ' btn-disabled' : ''}`}
+            aria-disabled={!inStock || checkoutDisabled}
+            onClick={(event) => { if (!inStock || checkoutDisabled) event.preventDefault(); }}
           >
             Checkout <ArrowRight size={13} />
           </Link>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, CheckCircle2, ChevronRight, Clipboard, ClipboardList, MapPin, Navigation, Package, Receipt, Search, Truck, X,
+  Bell, Check, CheckCircle2, ChevronRight, Clipboard, ClipboardList, MapPin, Navigation, Package, Receipt, Search, Truck, X,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppShell from '../../components/layout/AppShell';
@@ -16,7 +16,14 @@ import Pagination from '../../components/admin/Pagination';
 import { usePagination } from '../../components/admin/usePagination';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { advanceDelivery, getNextDeliveryStatus, getOrdersByFarmer, updateOrderStatus } from '../../services/orderService';
+import {
+  advanceDelivery,
+  getNextDeliveryStatus,
+  getOrdersByFarmer,
+  isFarmerDeliveryNotifyStep,
+  isOrderAwaitingBuyerConfirmation,
+  updateOrderStatus,
+} from '../../services/orderService';
 import { ManageManualLalamoveTracking } from '../../components/orders/ManualLalamoveTracking';
 import LalamoveDeliveryQuote from '../../components/orders/LalamoveDeliveryQuote';
 import { updateDeliveryStatus } from '../../services/deliveryService';
@@ -41,7 +48,8 @@ function getOrderStage(order) {
   if (step === 'preparing' || step === 'packed') return 'preparing';
   if (step === 'ready_for_pickup') return 'ready_for_pickup';
   if (step === 'out_for_delivery') return 'out_for_delivery';
-  if (step === 'picked_up' || step === 'delivered') return 'completed';
+  if (step === 'delivered') return 'delivered';
+  if (step === 'picked_up') return 'completed';
   return 'confirmed';
 }
 
@@ -56,6 +64,7 @@ const STAGE_LABELS = {
   preparing: 'Preparing',
   ready_for_pickup: 'Ready for pickup',
   out_for_delivery: 'Out for delivery',
+  delivered: 'Awaiting buyer',
   completed: 'Completed',
   rejected: 'Rejected',
   cancelled: 'Cancelled',
@@ -157,7 +166,10 @@ function getPrimaryAction(order) {
 
 
 
-  if (nextStep === 'picked_up' || nextStep === 'delivered') {
+  if (isFarmerDeliveryNotifyStep(order)) {
+    return { kind: 'advance', next: 'delivered', label: 'Notify Buyer' };
+  }
+  if (isOrderAwaitingBuyerConfirmation(order) || nextStep === 'picked_up' || nextStep === 'delivered' || nextStep === 'completed') {
     return { kind: 'awaiting-buyer' };
   }
   return { kind: 'view' };
@@ -316,7 +328,11 @@ function OrderActions({ order, onAction, onReviewPayment }) {
           className="farmer-order-action farmer-order-action-primary"
           onClick={() => onAction('advance', order, action)}
         >
-          {action.label === 'Start Delivery' ? <Navigation size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} {action.label}
+          {action.label === 'Notify Buyer'
+            ? <Bell size={14} aria-hidden="true" />
+            : action.label === 'Start Delivery'
+              ? <Navigation size={14} aria-hidden="true" />
+              : <Check size={14} aria-hidden="true" />} {action.label}
         </Button>
         {getOrderStage(order) === 'out_for_delivery' ? (
           <Link className="farmer-order-action farmer-order-action-link" to={`/orders/${order.id}`}>
@@ -493,10 +509,13 @@ export default function FarmerOrders() {
         setConfirmAction({ order, action });
         return;
       }
+      const nextStage = getOrderStage({ ...order, deliveryStatus: action.next });
       run(
         () => advanceDelivery(order.id),
-        `Order marked "${action.label}".`,
-        getOrderStage({ ...order, deliveryStatus: action.next }),
+        action.next === 'delivered'
+          ? 'Buyer notified! Waiting for the buyer to click "Got it".'
+          : `Order marked "${action.label}".`,
+        nextStage === 'delivered' ? 'out_for_delivery' : nextStage,
       );
     }
   };
@@ -577,7 +596,8 @@ export default function FarmerOrders() {
     STAGE_TABS.forEach((tab) => { if (tab.key !== 'all') counts[tab.key] = 0; });
     orders.forEach((order) => {
       const stage = getOrderStage(order);
-      if (stage in counts) counts[stage] += 1;
+      const tabKey = stage === 'delivered' ? 'out_for_delivery' : stage;
+      if (tabKey in counts) counts[tabKey] += 1;
     });
     return counts;
   }, [orders]);
@@ -608,6 +628,8 @@ export default function FarmerOrders() {
     return orders.filter((order) => {
       if (activeStage === 'to_prepare') {
         if (!['confirmed', 'preparing'].includes(getOrderStage(order))) return false;
+      } else if (activeStage === 'out_for_delivery') {
+        if (!['out_for_delivery', 'delivered'].includes(getOrderStage(order))) return false;
       } else if (activeStage !== 'all' && getOrderStage(order) !== activeStage) return false;
       if (paymentFilter !== 'all' && order.paymentStatus !== paymentFilter) return false;
       if (deliveryFilter !== 'all' && order.deliveryMethod !== deliveryFilter) return false;

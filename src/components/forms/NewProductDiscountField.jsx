@@ -11,11 +11,11 @@ function round2(value) {
 
 
 
-export default function NewProductDiscountField({ percent, onChange, price, unit }) {
+export default function NewProductDiscountField({ inputId, percent, onChange, price, unit }) {
   const trimmed = String(percent ?? '').trim();
   const numericPercent = trimmed === '' ? 0 : Number(trimmed);
   const isValidNumber = trimmed === '' || Number.isFinite(numericPercent);
-  const isInRange = isValidNumber && numericPercent >= 0 && numericPercent <= 100;
+  const isInRange = isValidNumber && numericPercent >= 0 && numericPercent < 100;
   const basePrice = Number(price) || 0;
   const hasDiscount = isInRange && numericPercent > 0 && basePrice > 0;
   const discountAmount = hasDiscount ? round2(basePrice * (numericPercent / 100)) : 0;
@@ -26,10 +26,11 @@ export default function NewProductDiscountField({ percent, onChange, price, unit
       <div className="discount-input-wrap">
         <Percent size={15} />
         <input
+          id={inputId}
           type="number"
           inputMode="decimal"
           min="0"
-          max="100"
+          max="99.99"
           step="0.01"
           value={percent}
           onChange={(event) => onChange(event.target.value)}
@@ -38,7 +39,7 @@ export default function NewProductDiscountField({ percent, onChange, price, unit
         />
         <span>%</span>
       </div>
-      {!isInRange ? <p className="field-error">Enter a value between 0 and 100.</p> : null}
+      {!isInRange ? <p className="field-error">Enter a discount between 0 and 99.99%.</p> : null}
 
       {hasDiscount ? (
         <div className="buyer-preview-card">

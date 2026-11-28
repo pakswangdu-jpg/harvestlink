@@ -327,7 +327,11 @@ function ProductImageDropzone({ imageUrls, isUploading, error, onFilesSelect, on
 
 
 
-const FIELD_ORDER = ['name', 'category', 'grade', 'sellingType', 'moq', 'price', 'discountPercent', 'unit', 'quantity', 'expirationDate', 'expirationTime', 'costPrice', 'kgPerUnit', 'location', 'description', 'image'];
+const FIELD_ORDER = [
+  'name', 'category', 'grade', 'sellingType', 'moq', 'handlingCostPerOrder', 'targetProfitMargin',
+  'price', 'discountPercent', 'wholesalePrice', 'wholesaleMinQuantity', 'unit', 'quantity',
+  'expirationDate', 'expirationTime', 'costPrice', 'kgPerUnit', 'location', 'description', 'image',
+];
 
 function focusFirstError(errors) {
   const firstField = FIELD_ORDER.find((field) => errors[field]);
@@ -734,6 +738,15 @@ export default function ProductForm({
     }
     if (hasErrors(nextErrors)) {
       setErrors(nextErrors);
+      const firstErrorField = FIELD_ORDER.find((field) => nextErrors[field]);
+      const firstErrorMessage = (firstErrorField && nextErrors[firstErrorField])
+        || Object.values(nextErrors).find(Boolean)
+        || 'Please fill up all required fields with values greater than 0.';
+      showToast({
+        type: 'error',
+        title: 'Complete all required fields',
+        message: firstErrorMessage,
+      });
       focusFirstError(nextErrors);
       return;
     }
@@ -749,11 +762,11 @@ export default function ProductForm({
   };
 
   return (
-    <form id={formId} className="form-stack product-form" onSubmit={handleSubmit}>
+    <form id={formId} className="form-stack product-form" noValidate onSubmit={handleSubmit}>
       <ProductPriceReviewNotice product={product} showSubmitted />
       {hasErrors(errors) ? (
-        <div className="form-alert error">
-          <strong>Please fill up first.</strong>
+        <div className="form-alert error" role="alert">
+          <strong>Please fill up all required fields first (values must be greater than 0).</strong>
         </div>
       ) : null}
 
@@ -779,7 +792,7 @@ export default function ProductForm({
         </div>
 
         <FormField label="Grade" name="grade" error={errors.grade}>
-          <div className="segmented-control" role="radiogroup" aria-label="Product grade">
+          <div id="grade" tabIndex={-1} className="segmented-control" role="radiogroup" aria-label="Product grade">
             {PRODUCT_GRADES.map((grade) => (
               <button
                 key={grade.value}
@@ -817,7 +830,7 @@ export default function ProductForm({
         ) : null}
 
         <FormField label="Sales type" name="sellingType" error={errors.sellingType}>
-          <div className={`segmented-control${values.isDonation ? ' is-disabled' : ''}`} role="radiogroup" aria-label="Sales type" aria-disabled={values.isDonation}>
+          <div id="sellingType" tabIndex={-1} className={`segmented-control${values.isDonation ? ' is-disabled' : ''}`} role="radiogroup" aria-label="Sales type" aria-disabled={values.isDonation}>
             {SALES_TYPES.map((type) => (
               <button
                 key={type.value}
@@ -843,7 +856,7 @@ export default function ProductForm({
               <input
                 id="moq"
                 type="number"
-                min="0"
+                min="0.01"
                 step="0.01"
                 value={values.moq}
                 onChange={(event) => updateField('moq', event.target.value)}
@@ -893,7 +906,7 @@ export default function ProductForm({
             <input
               id="price"
               type="number"
-              min="0"
+              min="0.01"
               step="0.01"
               value={values.price}
               onChange={(event) => updateField('price', event.target.value)}
@@ -909,7 +922,7 @@ export default function ProductForm({
           </FormField>
           <FormField label="Quantity available" name="quantity" error={errors.quantity}>
             {                                                                                                    }
-            <input id="quantity" type="number" min="0" step="any" value={values.quantity} onChange={(event) => updateField('quantity', event.target.value)} placeholder="100" />
+            <input id="quantity" type="number" min="0.01" step="any" value={values.quantity} onChange={(event) => updateField('quantity', event.target.value)} placeholder="100" />
           </FormField>
         </div>
 
@@ -921,6 +934,7 @@ export default function ProductForm({
             helper="Optional promotional discount visible to buyers — leave blank to list at full price."
           >
             <NewProductDiscountField
+              inputId="discountPercent"
               percent={values.discountPercent}
               onChange={(value) => updateField('discountPercent', value)}
               price={values.price}
@@ -972,7 +986,7 @@ export default function ProductForm({
               <input
                 id="costPrice"
                 type="number"
-                min="0"
+                min="0.01"
                 step="0.01"
                 value={values.costPrice}
                 onChange={(event) => updateField('costPrice', event.target.value)}
@@ -994,7 +1008,7 @@ export default function ProductForm({
             <input
               id="kgPerUnit"
               type="number"
-              min="0"
+              min="0.01"
               step="0.01"
               value={values.kgPerUnit}
               onChange={(event) => updateField('kgPerUnit', event.target.value)}

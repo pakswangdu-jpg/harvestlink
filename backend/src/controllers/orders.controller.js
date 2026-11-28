@@ -3,7 +3,12 @@ import { serializeOrder, serializeDeliveryEvent } from '../lib/serialize.js';
 import { createNotification } from '../lib/notify.js';
 import { linkProductConversationToOrder } from '../lib/messageTraceability.js';
 import { createHash } from 'node:crypto';
-import { getDeliverySequence, getNextDeliveryStatus, isCancellable } from '../lib/deliverySequence.js';
+import {
+  getNextDeliveryStatus,
+  isCancellable,
+  isFarmerDeliveryNotifyStep,
+  isOrderAwaitingBuyerConfirmation,
+} from '../lib/deliverySequence.js';
 import { PAYMENT_METHODS, DELIVERY_STEP_LABELS } from '../utils/constants.js';
 import { ApiError } from '../lib/ApiError.js';
 import { buildCheckoutQuote } from '../lib/checkoutQuote.js';
@@ -250,6 +255,31 @@ export async function createOrder(req, res) {
       return res.json(serializeOrder(previous));
     }
   }
+
+  const { data: confirmedBuyerOrders, error: pendingConfirmError } = await supabaseAdmin
+    .from('orders')
+    .select('id, product_name, status, delivery_method, delivery_status, delivery_arrangement_status')
+    .eq('buyer_id', req.profile.id)
+    .eq('status', 'confirmed');
+  if (pendingConfirmError) {
+    throw new ApiError('Unable to check pending order confirmations right now. Please try again.', 503);
+  }
+  const unconfirmedOrder = (confirmedBuyerOrders || []).find(isOrderAwaitingBuyerConfirmation);
+  if (unconfirmedOrder) {
+    const shortId = String(unconfirmedOrder.id || '').slice(0, 8).toUpperCase();
+    const productLabel = unconfirmedOrder.product_name ? ` (${unconfirmedOrder.product_name})` : '';
+    throw new ApiError(
+      `Please confirm receipt ("Got it" / "Order delivered") on order #HL-${shortId}${productLabel} before placing a new order.`,
+      409,
+      'PENDING_ORDER_CONFIRMATION',
+      'Order Confirmation Required',
+      {
+        pendingConfirmationOrderId: unconfirmedOrder.id,
+        pendingConfirmationProductName: unconfirmedOrder.product_name || null,
+      },
+    );
+  }
+
   const { data: product, error: productError } = await supabaseAdmin
     .from('products')
     .select('*')
@@ -535,12 +565,9 @@ export async function advanceDelivery(req, res) {
   const nextStatus = getNextDeliveryStatus(existing);
   if (!nextStatus) throw new ApiError('This order has already reached its final delivery step.', 400);
 
-  const sequence = getDeliverySequence(existing.delivery_method);
-  const isFinalStep = nextStatus === sequence[sequence.length - 1];
-
-
-
-  const isTransitStep = existing.delivery_method !== 'buyer_pickup' && nextStatus === sequence[sequence.length - 2];
+  const isFarmerNotifyStep = isFarmerDeliveryNotifyStep(existing);
+  const isFinalStep = isOrderAwaitingBuyerConfirmation(existing);
+  const isTransitStep = existing.delivery_method !== 'buyer_pickup' && nextStatus === 'out_for_delivery';
   if (isTransitStep && existing.delivery_method === 'courier') {
     throw new ApiError('Save the Lalamove booking and confirm physical handover from courier details.', 400);
   }
@@ -555,13 +582,19 @@ export async function advanceDelivery(req, res) {
     }
   }
 
-
-
+  if (isFarmerNotifyStep && !isFarmer) {
+    throw new ApiError(
+      'Wait for the farmer to notify you that your order has arrived before clicking "Got it".',
+      403,
+      'AWAITING_FARMER_NOTIFICATION',
+    );
+  }
   if (isFinalStep && !isBuyer) throw new ApiError('Only the buyer can confirm the order was received.', 403);
   if (!isFinalStep && !isFarmer) throw new ApiError('Only the farmer can update delivery progress.', 403);
 
+  const completionDeliveryStatus = existing.delivery_method === 'buyer_pickup' ? 'picked_up' : 'delivered';
   const row = {
-    delivery_status: nextStatus,
+    delivery_status: isFinalStep ? completionDeliveryStatus : nextStatus,
     status: isFinalStep ? 'completed' : existing.status,
     payment_status: isFinalStep && existing.payment_method === 'cod' ? 'paid' : existing.payment_status,
     ...(isFinalStep && existing.payment_method === 'cod' && existing.payment_status !== 'paid'
@@ -569,9 +602,7 @@ export async function advanceDelivery(req, res) {
       : null),
     ...(isTransitStep ? { transit_started_at: new Date().toISOString() } : null),
     ...(vehiclePlateNumber ? { vehicle_plate_number: vehiclePlateNumber } : null),
-
-
-    ...(isFinalStep ? { current_lat: null, current_lng: null, location_updated_at: null } : null),
+    ...((isFinalStep || isFarmerNotifyStep) ? { current_lat: null, current_lng: null, location_updated_at: null } : null),
   };
 
   let order;
@@ -579,7 +610,7 @@ export async function advanceDelivery(req, res) {
     const { data, error } = await supabaseAdmin.rpc('complete_marketplace_order', {
       p_actor: req.profile.id,
       p_order: existing.id,
-      p_delivery_status: nextStatus,
+      p_delivery_status: completionDeliveryStatus,
       p_payment_status: existing.payment_method === 'cod' ? 'paid' : existing.payment_status,
     });
     if (error) {
@@ -601,14 +632,16 @@ export async function advanceDelivery(req, res) {
     await supabaseAdmin.from('order_delivery_events').insert({
       order_id: order.id,
       status: nextStatus,
-      title: DELIVERY_STEP_LABELS[nextStatus] || nextStatus,
-      description: nextStatus === 'preparing'
-        ? `${order.farmer_name} is preparing your order.`
-        : nextStatus === 'ready_for_pickup'
-          ? `Your order from ${order.farmer_name} is ready for pickup.`
-          : isTransitStep
-            ? `${order.farmer_name} started delivering your order${vehiclePlateNumber ? ` with vehicle plate ${vehiclePlateNumber}` : ''}.`
-            : DELIVERY_STEP_LABELS[nextStatus] || nextStatus,
+      title: isFarmerNotifyStep ? 'Order arrived — Buyer notified' : (DELIVERY_STEP_LABELS[nextStatus] || nextStatus),
+      description: isFarmerNotifyStep
+        ? `${order.farmer_name} notified you that your order has arrived. Please click "Got it" to confirm receipt.`
+        : nextStatus === 'preparing'
+          ? `${order.farmer_name} is preparing your order.`
+          : nextStatus === 'ready_for_pickup'
+            ? `Your order from ${order.farmer_name} is ready for pickup.`
+            : isTransitStep
+              ? `${order.farmer_name} started delivering your order${vehiclePlateNumber ? ` with vehicle plate ${vehiclePlateNumber}` : ''}.`
+              : DELIVERY_STEP_LABELS[nextStatus] || nextStatus,
       source: 'farmer',
     });
   }
@@ -640,6 +673,15 @@ export async function advanceDelivery(req, res) {
       type: 'order',
       title: 'Your order is on the way',
       message: `${order.farmer_name} started delivering your order.`,
+      link: `/orders/${order.id}`,
+    });
+  }
+  if (isFarmerNotifyStep) {
+    await createNotification({
+      userId: order.buyer_id,
+      type: 'order',
+      title: 'Your order has arrived',
+      message: `${order.farmer_name} notified you that your order for ${order.product_name} has arrived. Please click "Got it" to confirm receipt.`,
       link: `/orders/${order.id}`,
     });
   }

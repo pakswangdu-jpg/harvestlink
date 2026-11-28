@@ -71,7 +71,8 @@
 .farmer-orders-page .farmer-purchase-row .farmer-order-action-reject { border-color: var(--line); background: var(--panel-subtle); }
 .farmer-orders-page .farmer-purchase-row .farmer-order-action-reject:hover { background: var(--red-100); text-decoration: none; }
 .farmer-purchase-details { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; color: var(--text-secondary); font-size: 13px; }
-.farmer-orders-page .farmer-order-stage.stage-pending { color: var(--amber-700); }
+.farmer-orders-page .farmer-order-stage.stage-pending,
+.farmer-orders-page .farmer-order-stage.stage-delivered { color: var(--amber-700); }
 .farmer-orders-page .farmer-order-stage.stage-completed { color: var(--green-800); }
 .farmer-orders-page .farmer-order-stage.stage-completed::before { display: none; }
 
@@ -742,7 +743,8 @@
 }
 
 .farmer-orders-page .farmer-order-stage.stage-pending::before,
-.farmer-orders-page .farmer-order-stage.stage-preparing::before {
+.farmer-orders-page .farmer-order-stage.stage-preparing::before,
+.farmer-orders-page .farmer-order-stage.stage-delivered::before {
   background: var(--amber-700);
 }
 

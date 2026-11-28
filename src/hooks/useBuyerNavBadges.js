@@ -1,22 +1,11 @@
 import { useEffect, useState } from 'react';
-import { getOrdersByBuyer, getDeliverySequence, getNextDeliveryStatus } from '../services/orderService';
+import { getOrdersByBuyer, isOrderAwaitingBuyerConfirmation } from '../services/orderService';
 
 const POLL_INTERVAL_MS = 6000;
 
-
-
-
-
-
-
-
 export function needsBuyerAction(order) {
   if (order.paymentStatus === 'pending' && order.paymentMethod === 'gcash') return true;
-  if (order.status !== 'confirmed') return false;
-  const nextStep = getNextDeliveryStatus(order);
-  if (!nextStep) return false;
-  const sequence = getDeliverySequence(order.deliveryMethod);
-  return sequence[sequence.length - 1] === nextStep;
+  return isOrderAwaitingBuyerConfirmation(order);
 }
 
 

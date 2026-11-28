@@ -4,7 +4,6 @@ import { DARK_MAP_STYLE, loadGoogleMaps } from '../../lib/googleMapsLoader';
 import { useMapCoordinates } from '../../hooks/useMapCoordinates';
 import { useTheme } from '../../contexts/ThemeContext';
 import { buildMapPopup, buildPresenceMarkup, buildRoleMapPopup } from './mapPopupMarkup';
-import MapUserDetailsDrawer from './MapUserDetailsDrawer';
 
 import { buildViewerIcon, buildViewerPopup } from './userLocationMarker';
 import { validateCoordinates, nearbyMapPoints } from '../../utils/geo';
@@ -59,8 +58,6 @@ export default function FarmerMap({
   const fittedSignatureRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
-  const [selectedDetail, setSelectedDetail] = useState(null);
-  const onSeeDetailsRef = useRef(null);
   const { effectiveTheme } = useTheme();
   const uniqueFarmers = useMemo(() => uniqueProfilesById(farmers), [farmers]);
   const uniqueBuyers = useMemo(() => uniqueProfilesById(buyers), [buyers]);
@@ -70,23 +67,6 @@ export default function FarmerMap({
   const buyerCoordsById = useMapCoordinates(uniqueBuyers, { registeredOnly: nearbyView });
   const stakeholderCoordsById = useMapCoordinates(uniqueStakeholders, { registeredOnly: nearbyView });
   const donationFarmerCoordsById = useMapCoordinates(uniqueDonationFarmers, { registeredOnly: true });
-
-  useEffect(() => {
-    onSeeDetailsRef.current = (entry) => {
-      if (!entry?.profile) return;
-      if (document.fullscreenElement && document.fullscreenElement === wrapperRef.current) {
-        document.exitFullscreen?.().catch(() => {});
-      }
-      setSelectedDetail({
-        role: entry.role,
-        userId: entry.userId,
-        profile: entry.profile,
-        coords: entry.position,
-        precisionLabel: entry.precisionLabel || '',
-        isYou: Boolean(entry.isCurrentUser),
-      });
-    };
-  });
 
   useEffect(() => {
     const handleFullscreenChange = () => setIsFullscreen(document.fullscreenElement === wrapperRef.current);
@@ -182,20 +162,7 @@ export default function FarmerMap({
     const seenIds = new Set();
     let allPoints = [];
 
-    function upsertMarker(
-      role,
-      userId,
-      coords,
-      buildIcon,
-      popupHtml,
-      onClick,
-      title,
-      donationAlert = false,
-      animateGoogleMarker = donationAlert,
-      profile = null,
-      precisionLabel = '',
-      isCurrentUser = false,
-    ) {
+    function upsertMarker(role, userId, coords, buildIcon, popupHtml, onClick, title, donationAlert = false, animateGoogleMarker = donationAlert) {
       const id = getRoleMarkerKey(role, userId);
       seenIds.add(id);
       allPoints.push(coords);
@@ -241,9 +208,6 @@ export default function FarmerMap({
         existing.role = role;
         existing.userId = String(userId);
         existing.position = coords;
-        existing.profile = profile;
-        existing.precisionLabel = precisionLabel;
-        existing.isCurrentUser = isCurrentUser;
         return;
       }
       const marker = new mapsApi.Marker({
@@ -258,14 +222,13 @@ export default function FarmerMap({
       const entry = {
         key: id, role, userId: String(userId), title, marker, infoWindow, position: coords,
         popupHtml, donationAlert, animateGoogleMarker, icon, zIndex, onClick,
-        profile, precisionLabel, isCurrentUser,
       };
       entry.markerClickListener = marker.addListener('click', () => {
         showProfileMarkerInfo(map, mapsApi, entry, { current: markersRef.current }, openInfoWindowRef);
         if (entry.onClick) entry.onClick();
       });
       infoWindow.mapMarkerKey = id;
-      entry.overlapDomReadyListener = bindOverlappingMarkerSelection(infoWindow, { current: markersRef.current }, mapsApi, onSeeDetailsRef);
+      entry.overlapDomReadyListener = bindOverlappingMarkerSelection(infoWindow, { current: markersRef.current }, mapsApi);
       markersRef.current[id] = entry;
     }
 
@@ -288,11 +251,10 @@ export default function FarmerMap({
         coords,
         precision: precisionLabel,
         isYou,
-        markerKey: getRoleMarkerKey('farmer', farmer.id),
         productsHtml: `${donationAlert ? '<strong>Surplus donation available</strong><br/>' : ''}${productsLine}`,
         links: isYou ? [] : [{ href: `/messages/direct/${farmer.id}`, label: 'Contact farmer', icon: 'message' }],
       });
-      upsertMarker('farmer', farmer.id, coords, () => buildFarmerMapMarkerIcon(mapsApi, { donationAlert, alert: donationAlert, isYou }), popupHtml, onSelectPin && (() => onSelectPin(farmer.id)), donationAlert ? `${displayName}: surplus donation available` : displayName, donationAlert, donationAlert && animateDonationAlerts && !nearbyView, farmer, precisionLabel, isYou);
+      upsertMarker('farmer', farmer.id, coords, () => buildFarmerMapMarkerIcon(mapsApi, { donationAlert, alert: donationAlert, isYou }), popupHtml, onSelectPin && (() => onSelectPin(farmer.id)), donationAlert ? `${displayName}: surplus donation available` : displayName, donationAlert, donationAlert && animateDonationAlerts && !nearbyView);
     });
 
     uniqueBuyers.forEach((buyer) => {
@@ -308,10 +270,9 @@ export default function FarmerMap({
         coords,
         precision: precisionLabel,
         isYou,
-        markerKey: getRoleMarkerKey('buyer', buyer.id),
         links: isYou ? [] : [{ href: `/messages/direct/${buyer.id}`, label: 'Contact buyer', icon: 'message' }],
       });
-      upsertMarker('buyer', buyer.id, coords, () => buildBuyerMapMarkerIcon(mapsApi, { isYou }), popupHtml, onSelectPin && (() => onSelectPin(buyer.id)), displayName, false, false, buyer, precisionLabel, isYou);
+      upsertMarker('buyer', buyer.id, coords, () => buildBuyerMapMarkerIcon(mapsApi, { isYou }), popupHtml, onSelectPin && (() => onSelectPin(buyer.id)), displayName);
     });
 
     uniqueStakeholders.forEach((stakeholder) => {
@@ -328,10 +289,9 @@ export default function FarmerMap({
         coords,
         precision: precisionLabel,
         isYou,
-        markerKey: getRoleMarkerKey('stakeholder', stakeholder.id),
         links: isYou ? [] : [{ href: `/messages/direct/${stakeholder.id}`, label: 'Contact stakeholder', icon: 'message' }],
       });
-      upsertMarker('stakeholder', stakeholder.id, coords, () => buildStakeholderMapMarkerIcon(mapsApi, { isYou }), popupHtml, onSelectPin && (() => onSelectPin(stakeholder.id)), displayName, false, false, stakeholder, precisionLabel, isYou);
+      upsertMarker('stakeholder', stakeholder.id, coords, () => buildStakeholderMapMarkerIcon(mapsApi, { isYou }), popupHtml, onSelectPin && (() => onSelectPin(stakeholder.id)), displayName);
     });
 
     uniqueDonationFarmers.forEach((farmer) => {
@@ -357,11 +317,9 @@ export default function FarmerMap({
         presence: buildPresenceMarkup(farmer),
         precision: precisionLabel,
         products: `<strong>Available donations</strong><br/>${donationList}`,
-        detailsMarkerKey: getRoleMarkerKey('farmer', farmer.id),
-        detailsLabel: 'See details',
         links: [...(farmer.donationDetailsHref === '/stakeholder-donations' ? [{ href: '/stakeholder-donations', label: 'View donation' }] : []), { href: `/messages/direct/${farmer.id}`, label: 'Contact farmer' }],
       });
-      upsertMarker('farmer', farmer.id, coords, () => buildFarmerMapMarkerIcon(mapsApi, { donationAlert: true, alert: true }), popupHtml, onSelectPin && (() => onSelectPin(farmer.id)), `${displayName}: surplus donation available`, true, animateDonationAlerts && !nearbyView, farmer, precisionLabel, false);
+      upsertMarker('farmer', farmer.id, coords, () => buildFarmerMapMarkerIcon(mapsApi, { donationAlert: true, alert: true }), popupHtml, onSelectPin && (() => onSelectPin(farmer.id)), `${displayName}: surplus donation available`, true, animateDonationAlerts && !nearbyView);
     });
 
 
@@ -463,40 +421,19 @@ export default function FarmerMap({
     showProfileMarkerInfo(map, mapsApi, entry, { current: markersRef.current }, openInfoWindowRef);
   }, [selectedId, mapReady, currentUserId, viewerCoords?.lat, viewerCoords?.lng]);
 
-  const activeDetail = useMemo(() => {
-    if (!selectedDetail) return null;
-    const pool = selectedDetail.role === 'farmer'
-      ? [...uniqueDonationFarmers, ...uniqueFarmers]
-      : selectedDetail.role === 'buyer'
-        ? uniqueBuyers
-        : uniqueStakeholders;
-    const liveProfile = pool.find((item) => String(item.id) === String(selectedDetail.userId));
-    return {
-      ...selectedDetail,
-      profile: liveProfile || selectedDetail.profile,
-    };
-  }, [selectedDetail, uniqueDonationFarmers, uniqueFarmers, uniqueBuyers, uniqueStakeholders]);
-
   return (
-    <>
-      <div ref={wrapperRef} className={`farmer-map-wrapper ${isFullscreen ? 'fullscreen' : ''}`}>
-        <button
-          type="button"
-          className="map-fullscreen-toggle"
-          onClick={toggleFullscreen}
-          aria-label={isFullscreen ? 'Exit full view' : 'View map fully'}
-          title={isFullscreen ? 'Exit full view' : 'View map fully'}
-          aria-pressed={isFullscreen}
-        >
-          {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
-        </button>
-        <div ref={containerRef} className="farmer-map" />
-      </div>
-      <MapUserDetailsDrawer
-        detail={activeDetail}
-        viewerCoords={viewerCoords}
-        onClose={() => setSelectedDetail(null)}
-      />
-    </>
+    <div ref={wrapperRef} className={`farmer-map-wrapper ${isFullscreen ? 'fullscreen' : ''}`}>
+      <button
+        type="button"
+        className="map-fullscreen-toggle"
+        onClick={toggleFullscreen}
+        aria-label={isFullscreen ? 'Exit full view' : 'View map fully'}
+        title={isFullscreen ? 'Exit full view' : 'View map fully'}
+        aria-pressed={isFullscreen}
+      >
+        {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+      </button>
+      <div ref={containerRef} className="farmer-map" />
+    </div>
   );
 }

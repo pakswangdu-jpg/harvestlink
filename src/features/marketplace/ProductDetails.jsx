@@ -6,7 +6,7 @@ import CheckoutForm from '../../components/forms/CheckoutForm';
 import Button from '../../components/common/Button';
 import { useAuth } from '../auth/AuthContext';
 import { getProductById } from '../../services/productService';
-import { createOrder } from '../../services/orderService';
+import { createOrder, getOrdersByBuyer, isOrderAwaitingBuyerConfirmation } from '../../services/orderService';
 import {
   EXPIRED_PRODUCT_ERROR_CODE,
   EXPIRED_PRODUCT_ERROR_MESSAGE,
@@ -19,7 +19,7 @@ import { useCart } from '../../contexts/CartContext';
 import { useAdminMarketReferences } from '../../hooks/useAdminMarketReferences';
 import { matchCommodity } from '../../services/marketPriceService';
 import { supabase } from '../../lib/supabaseClient';
-import { formatCurrency } from '../../utils/formatters';
+import { formatCurrency, shortOrderId } from '../../utils/formatters';
 import AdminReferenceNotice from '../../components/market/AdminReferenceNotice';
 import ProductReviewsFeed from '../../components/products/ProductReviewsFeed';
 import ProductImageGallery from '../../components/products/ProductImageGallery';
@@ -65,7 +65,23 @@ export default function ProductDetails() {
   const [liveListingUnavailable, setLiveListingUnavailable] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [stockConflict, setStockConflict] = useState(null);
+  const [pendingConfirmationOrder, setPendingConfirmationOrder] = useState(null);
   const [isRefreshingProduct, setIsRefreshingProduct] = useState(false);
+
+  useEffect(() => {
+    if (!ORDERING_ROLES.includes(currentUser.role)) return undefined;
+    let cancelled = false;
+    getOrdersByBuyer(currentUser.id)
+      .then((orders) => {
+        if (cancelled) return;
+        const blocking = (Array.isArray(orders) ? orders : []).find(isOrderAwaitingBuyerConfirmation) || null;
+        setPendingConfirmationOrder(blocking);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser.id, currentUser.role]);
   const [stockRefreshError, setStockRefreshError] = useState('');
   const { references, referenceError } = useAdminMarketReferences();
 
@@ -224,7 +240,8 @@ export default function ProductDetails() {
     && product.status === 'active'
     && !isPendingReview
     && !isExpired
-    && !isOutOfStock;
+    && !isOutOfStock
+    && !pendingConfirmationOrder;
   const canMessageFarmer = ORDERING_ROLES.includes(currentUser.role)
     && currentUser.id !== product.farmerId;
   const openFarmerConversation = () => {
@@ -260,6 +277,20 @@ export default function ProductDetails() {
     try {
       order = await createOrder({ ...values, productId: product.id });
     } catch (error) {
+      if (error.code === 'PENDING_ORDER_CONFIRMATION') {
+        if (error.pendingConfirmationOrderId) {
+          setPendingConfirmationOrder({
+            id: error.pendingConfirmationOrderId,
+            productName: error.pendingConfirmationProductName || '',
+          });
+        }
+        showToast({
+          type: 'error',
+          title: error.title || 'Order Confirmation Required',
+          message: error.message,
+        });
+        throw error;
+      }
       if (['PRODUCT_OUT_OF_STOCK', 'INSUFFICIENT_STOCK', EXPIRED_PRODUCT_ERROR_CODE].includes(error.code)) {
         setStockConflict(error);
         if (error.code === 'PRODUCT_OUT_OF_STOCK') {
@@ -400,19 +431,27 @@ export default function ProductDetails() {
       ) : (
         <div className="panel">
           <div className="empty-state compact">
-            <h3>{isExpired ? EXPIRED_PRODUCT_ERROR_TITLE : 'Order unavailable'}</h3>
+            <h3>{pendingConfirmationOrder ? 'Confirm your delivered order first' : isExpired ? EXPIRED_PRODUCT_ERROR_TITLE : 'Order unavailable'}</h3>
             <p>
-              {isExpired
-                ? EXPIRED_PRODUCT_ERROR_MESSAGE
-                : !ORDERING_ROLES.includes(currentUser.role)
-                  ? 'Only buyer or partner organization accounts can place orders.'
-                  : isPendingReview
-                    ? 'This listing’s price is still awaiting DTI review and can’t be ordered yet.'
-                    : isOutOfStock
-                      ? 'This listing is currently out of stock.'
-                      : 'You cannot order your own product or an inactive listing.'}
+              {pendingConfirmationOrder
+                ? `You cannot place a new order until you click "Got it" / confirm receipt on order #HL-${shortOrderId(pendingConfirmationOrder.id)}${pendingConfirmationOrder.productName ? ` (${pendingConfirmationOrder.productName})` : ''}.`
+                : isExpired
+                  ? EXPIRED_PRODUCT_ERROR_MESSAGE
+                  : !ORDERING_ROLES.includes(currentUser.role)
+                    ? 'Only buyer or partner organization accounts can place orders.'
+                    : isPendingReview
+                      ? 'This listing’s price is still awaiting DTI review and can’t be ordered yet.'
+                      : isOutOfStock
+                        ? 'This listing is currently out of stock.'
+                        : 'You cannot order your own product or an inactive listing.'}
             </p>
-            <Link className="btn btn-secondary btn-md" to="/marketplace">Back to marketplace</Link>
+            {pendingConfirmationOrder ? (
+              <Link className="btn btn-primary btn-md" to={`/orders/${pendingConfirmationOrder.id}`}>
+                Open Order &amp; Click &ldquo;Got it&rdquo;
+              </Link>
+            ) : (
+              <Link className="btn btn-secondary btn-md" to="/marketplace">Back to marketplace</Link>
+            )}
           </div>
         </div>
       )}

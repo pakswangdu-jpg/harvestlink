@@ -54,3 +54,54 @@ test('checkout permits retail orders below the discount threshold and enforces l
   assert.ok(validateCheckoutForm(values, { ...validListing, sellingType: 'wholesale', moq: 5 }).quantity);
   assert.equal(validateCheckoutForm({ ...values, quantity: 5 }, { ...validListing, sellingType: 'wholesale', moq: 5 }).quantity, undefined);
 });
+
+test('product form blocks missing required inputs and rejects 0 values across numeric fields', () => {
+  const emptyErrors = validateProductForm({
+    name: '', category: '', grade: '', sellingType: '', unit: '',
+    price: '', costPrice: '', quantity: '', location: '', image: '', imageUrls: [],
+  }, ['kg']);
+  for (const field of ['name', 'category', 'grade', 'sellingType', 'unit', 'price', 'costPrice', 'quantity', 'location', 'image']) {
+    assert.ok(emptyErrors[field], `Expected error for missing ${field}`);
+  }
+
+  const zeroRetailErrors = validateProductForm({
+    ...validListing,
+    wholesaleEnabled: false,
+    price: 0,
+    costPrice: 0,
+    quantity: 0,
+  }, ['kg']);
+  assert.match(zeroRetailErrors.price, /greater than 0/i);
+  assert.match(zeroRetailErrors.costPrice, /greater than 0/i);
+  assert.match(zeroRetailErrors.quantity, /greater than 0/i);
+
+  const zeroWholesaleErrors = validateProductForm({
+    ...validListing,
+    wholesaleEnabled: false,
+    sellingType: 'wholesale',
+    moq: 0,
+    unit: 'sack',
+    kgPerUnit: 0,
+  }, ['kg', 'sack']);
+  assert.match(zeroWholesaleErrors.moq, /greater than 0/i);
+  assert.match(zeroWholesaleErrors.kgPerUnit, /greater than 0/i);
+
+  const fullDiscountErrors = validateProductForm({
+    ...validListing,
+    wholesaleEnabled: false,
+    discountPercent: 100,
+  }, ['kg']);
+  assert.ok(fullDiscountErrors.discountPercent);
+
+  const donationZeroQty = validateProductForm({
+    ...validListing,
+    isDonation: true,
+    price: 0,
+    costPrice: 0,
+    quantity: 0,
+    expirationDate: '2099-12-31',
+    expirationTime: '18:00',
+  }, ['kg']);
+  assert.match(donationZeroQty.quantity, /greater than 0/i);
+  assert.equal(donationZeroQty.price, undefined);
+});

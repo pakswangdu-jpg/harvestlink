@@ -6,6 +6,7 @@ import vm from 'node:vm';
 const context = vm.createContext({ routeCalls: [] });
 const source = await readFile(new URL('../src/services/orderService.js', import.meta.url), 'utf8');
 const liveTrackingSource = await readFile(new URL('../src/utils/liveTrackingPosition.js', import.meta.url), 'utf8');
+const orderLifecycleSource = await readFile(new URL('../backend/shared/orderLifecycle.js', import.meta.url), 'utf8');
 const orderService = new vm.SourceTextModule(source, {
   context,
   identifier: 'src/services/orderService.js',
@@ -14,6 +15,7 @@ const orderService = new vm.SourceTextModule(source, {
 await orderService.link((specifier) => {
   const modules = {
     './apiClient': 'export const apiClient = {};',
+    '../../backend/shared/orderLifecycle.js': orderLifecycleSource,
     '../utils/constants': `
       export const DELIVERY_SEQUENCES = {
         farmer_delivery: ['pending', 'preparing', 'packed', 'out_for_delivery', 'delivered'],

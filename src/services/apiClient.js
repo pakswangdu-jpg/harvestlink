@@ -101,6 +101,8 @@ async function sendRequest(path, { method, body }, session, cacheKey, requestGen
       error.status = response.status;
       if (payload?.title) error.title = payload.title;
       if (payload?.existingProductId) error.existingProductId = payload.existingProductId;
+      if (payload?.pendingConfirmationOrderId) error.pendingConfirmationOrderId = payload.pendingConfirmationOrderId;
+      if (payload?.pendingConfirmationProductName) error.pendingConfirmationProductName = payload.pendingConfirmationProductName;
       const retryAfterHeader = response.headers.get('Retry-After');
       const retryAfterSeconds = Number(retryAfterHeader);
       if (response.status === 429 && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
