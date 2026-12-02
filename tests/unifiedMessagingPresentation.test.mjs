@@ -34,7 +34,7 @@ test('product inquiry context remains reviewable and donation listings provide m
   assert.match(productDetails, /const isFarmerOwner = currentUser\.role === 'farmer' && currentUser\.id === product\.farmerId/);
   assert.match(productDetails, /Review your listing details and customer feedback/);
   assert.match(productDetails, /aria-labelledby="own-product-listing-title"/);
-  assert.match(productDetails, /import \{ formatCurrency \} from '\.\.\/\.\.\/utils\/formatters';/);
+  assert.match(productDetails, /import \{[^}]*formatCurrency[^}]*\} from '\.\.\/\.\.\/utils\/formatters';/);
   assert.match(productDetails, /<dd className="mt-0\.5 font-medium text-\[var\(--text\)\]">\{formatCurrency\(product\.price\)\}/);
   assert.match(productDetails, /<ProductReviewsFeed productId=\{product\.id\} productName=\{product\.name\} className="panel" \/>/);
   assert.match(productDetails, /function getFarmerInquirySnapshot\(context, id, currentUserId, currentUserRole\)/);
@@ -275,6 +275,15 @@ test('system donation inquiry cards use readable, high-contrast styling', async 
   assert.match(donationCard, /donationContextIsMine \? 'bg-emerald-800\/40' : 'border border-\[var\(--line\)\] bg-\[var\(--panel\)\]'/);
   assert.match(donationCard, /donationContextIsMine \? 'text-white' : 'text-\[var\(--text\)\]'/);
   assert.doesNotMatch(donationCard, /opacity-(?:70|75)/);
+});
+
+test('message action menu portals above sibling messages and flips inside the viewport', async () => {
+  const messageBubble = await readFile(new URL('../src/components/messages/MessageBubble.jsx', import.meta.url), 'utf8');
+  assert.match(messageBubble, /createPortal\(/);
+  assert.match(messageBubble, /document\.body/);
+  assert.match(messageBubble, /fixed z-\[9999\]/);
+  assert.match(messageBubble, /menuOpen \? 'z-30 opacity-100'/);
+  assert.match(messageBubble, /openAbove/);
 });
 
 test('message migration persists unique pair conversations and participant-only realtime reads', async () => {

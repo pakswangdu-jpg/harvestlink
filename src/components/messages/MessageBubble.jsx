@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
-  Check, CheckCheck, Copy, Download, Forward, Globe, MoreHorizontal, Pencil, Reply, Trash2, File as FileIcon,
+  Check, CheckCheck, Copy, Download, Forward, Globe, MoreHorizontal, Pencil, Reply, Trash2, Volume2, File as FileIcon,
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
+import MessageReadAloudBar from './MessageReadAloudBar';
 
 function BubbleTimestamp({ message, isMine, showStatus }) {
   const time = new Date(message.createdAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
@@ -38,15 +40,78 @@ function ReplyPreview({ replyMessage, isMine }) {
 }
 
 const MENU_ITEM_CLASS = 'flex w-full items-center gap-2 border-0 bg-transparent px-3 py-1.5 text-left text-[13px] text-[var(--text)] hover:bg-[var(--soft)]';
+const MENU_ESTIMATED_WIDTH = 176;
+const MENU_ESTIMATED_HEIGHT = 196;
+const MENU_VIEWPORT_PADDING = 8;
+const MENU_GAP = 6;
 
 export default function MessageBubble({
   message, isMine, replyMessage, showStatus, onReply, onEdit, onDelete, onForward, onCopy, translation, onToggleTranslate,
-  showProductContext = false,
+  showProductContext = false, speech = null, onReadAloud = null, onTranslateToLanguage = null,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState(null);
+  const menuButtonRef = useRef(null);
+  const menuRef = useRef(null);
   const isSystem = message.messageType === 'system' || message.senderRole === 'system';
+
+  useLayoutEffect(() => {
+    if (!menuOpen || !menuButtonRef.current) return undefined;
+    const updatePosition = () => {
+      if (!menuButtonRef.current) return;
+      const rect = menuButtonRef.current.getBoundingClientRect();
+      const menuWidth = menuRef.current?.offsetWidth || MENU_ESTIMATED_WIDTH;
+      const menuHeight = menuRef.current?.offsetHeight || MENU_ESTIMATED_HEIGHT;
+
+      const rawLeft = isMine ? rect.right - menuWidth : rect.left;
+      const maxLeft = Math.max(MENU_VIEWPORT_PADDING, window.innerWidth - menuWidth - MENU_VIEWPORT_PADDING);
+      const left = Math.min(Math.max(MENU_VIEWPORT_PADDING, rawLeft), maxLeft);
+
+      const spaceBelow = window.innerHeight - rect.bottom - MENU_VIEWPORT_PADDING;
+      const spaceAbove = rect.top - MENU_VIEWPORT_PADDING;
+      const openAbove = spaceBelow < menuHeight + MENU_GAP && spaceAbove > spaceBelow;
+      const rawTop = openAbove ? rect.top - menuHeight - MENU_GAP : rect.bottom + MENU_GAP;
+      const maxTop = Math.max(MENU_VIEWPORT_PADDING, window.innerHeight - menuHeight - MENU_VIEWPORT_PADDING);
+      const top = Math.min(Math.max(MENU_VIEWPORT_PADDING, rawTop), maxTop);
+
+      setMenuPosition({ top, left, openAbove });
+    };
+
+    updatePosition();
+    const frame = window.requestAnimationFrame(updatePosition);
+    return () => window.cancelAnimationFrame(frame);
+  }, [menuOpen, isMine]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeMenu = () => setMenuOpen(false);
+    const handlePointerDown = (event) => {
+      if (menuRef.current?.contains(event.target) || menuButtonRef.current?.contains(event.target)) return;
+      setMenuOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    const handleScroll = (event) => {
+      if (menuRef.current?.contains(event.target)) return;
+      setMenuOpen(false);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', closeMenu);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', closeMenu);
+    };
+  }, [menuOpen]);
   const donationContextIsMine = isMine && !isSystem;
-  const canTranslate = !isMine && message.messageType === 'text' && message.text;
+  const canTranslate = Boolean(!isSystem && !message.deleted && message.messageType === 'text' && message.text?.trim());
+  const canReadAloud = Boolean(!isSystem && !message.deleted && message.messageType === 'text' && message.text?.trim() && onReadAloud);
+  const isReadAloudOpen = Boolean(canReadAloud && speech?.openMessageId === message.id);
   const showTranslation = Boolean(translation?.visible);
   const productInquiryPreview = message.productContext ? (
     <div className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${isMine ? 'bg-emerald-800/40' : 'bg-[var(--panel)]'}`}>
@@ -80,11 +145,12 @@ export default function MessageBubble({
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
-      className={`messages-bubble-row group flex items-end gap-1.5 px-1 ${isSystem ? 'justify-center' : isMine ? 'justify-end' : 'justify-start'}`}
+      className={`messages-bubble-row group relative flex flex-col px-1 ${menuOpen ? 'z-30' : ''}`}
     >
-      {!isMine && !isSystem ? <div className="w-6 shrink-0" /> : null}
+      <div className={`flex items-end gap-1.5 ${isSystem ? 'justify-center' : isMine ? 'justify-end' : 'justify-start'}`}>
+        {!isMine && !isSystem ? <div className="w-6 shrink-0" /> : null}
 
-      <div className={`relative ${isSystem ? 'w-full max-w-[90%] sm:max-w-[75%]' : 'max-w-[85%] sm:max-w-[75%] lg:max-w-[68%]'}`}>
+        <div className={`relative ${isSystem ? 'w-full max-w-[90%] sm:max-w-[75%]' : 'max-w-[85%] sm:max-w-[75%] lg:max-w-[68%]'}`}>
         <div className={`messages-bubble relative rounded-3xl px-4 py-2.5 shadow-sm ${
           isSystem
             ? 'rounded-xl border border-[var(--line)] bg-[var(--panel)] text-center text-[var(--muted)]'
@@ -156,18 +222,18 @@ export default function MessageBubble({
           ) : null}
 
           {showTranslation ? (
-            <div className="mt-1.5 border-t border-[var(--line)] pt-1.5">
-              <p className="flex items-center gap-1 text-[11px] font-medium text-[var(--muted)]">
+            <div className={`mt-1.5 border-t pt-1.5 ${isMine ? 'border-emerald-200/35' : 'border-[var(--line)]'}`}>
+              <p className={`flex items-center gap-1 text-[11px] font-medium ${isMine ? 'text-emerald-100/90' : 'text-[var(--muted)]'}`}>
                 <Globe size={11} /> {translation.sourceLanguage ? `Translated from ${translation.sourceLanguage}` : 'Translated'}
               </p>
-              <p className="mt-0.5 text-[13px] italic leading-relaxed text-[var(--muted)]">
+              <p className={`mt-0.5 text-[13px] italic leading-relaxed ${isMine ? 'text-white' : 'text-[var(--muted)]'}`}>
                 {translation.loading ? 'Translating…' : translation.error ? 'Translation unavailable.' : translation.text}
               </p>
               {!translation.loading && !translation.error ? (
                 <button
                   type="button"
                   onClick={() => onToggleTranslate(message)}
-                  className="mt-1 border-0 bg-transparent p-0 text-[11px] font-medium text-[var(--green-700)] hover:underline"
+                  className={`mt-1 border-0 bg-transparent p-0 text-[11px] font-medium hover:underline ${isMine ? 'text-emerald-100' : 'text-[var(--green-700)]'}`}
                 >
                   Show original
                 </button>
@@ -179,51 +245,77 @@ export default function MessageBubble({
         </div>
 
         {!isSystem ? (
-        <div className={`absolute top-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${isMine ? '-left-8' : '-right-8'}`}>
+        <div className={`absolute top-1/2 -translate-y-1/2 transition-opacity duration-150 ${menuOpen ? 'z-30 opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'} ${isMine ? '-left-8' : '-right-8'}`}>
           <button
+            ref={menuButtonRef}
             type="button"
+            aria-label="Message actions"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
             className="flex h-7 w-7 items-center justify-center rounded-full border-0 bg-[var(--panel)] p-0 text-[var(--muted)] shadow-sm ring-1 ring-[var(--line)] hover:text-[var(--text)]"
           >
             <MoreHorizontal size={15} />
           </button>
-          {menuOpen ? (
+          {menuOpen && typeof document !== 'undefined' ? createPortal(
             <motion.div
+              ref={menuRef}
+              role="menu"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className={`absolute top-full z-10 mt-1 w-44 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-elevated)] py-1 shadow-lg ${isMine ? 'right-0' : 'left-0'}`}
+              style={menuPosition ? { top: `${menuPosition.top}px`, left: `${menuPosition.left}px` } : { top: '-9999px', left: '-9999px' }}
+              className="fixed z-[9999] w-44 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-elevated)] py-1 shadow-lg"
             >
-              <button type="button" onClick={() => { onReply(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
+              <button type="button" role="menuitem" onClick={() => { onReply(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
                 <Reply size={14} /> Reply
               </button>
               {canTranslate ? (
-                <button type="button" onClick={() => { onToggleTranslate(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
+                <button type="button" role="menuitem" onClick={() => { onToggleTranslate(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
                   <Globe size={14} /> {showTranslation ? 'Show original' : 'Translate'}
                 </button>
               ) : null}
               {message.messageType === 'text' ? (
-                <button type="button" onClick={() => { onCopy(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
+                <button type="button" role="menuitem" onClick={() => { onCopy(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
                   <Copy size={14} /> Copy
                 </button>
               ) : null}
-              <button type="button" onClick={() => { onForward(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
+              <button type="button" role="menuitem" onClick={() => { onForward(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
                 <Forward size={14} /> Forward
               </button>
+              {canReadAloud ? (
+                <button type="button" role="menuitem" onClick={() => { onReadAloud(message.id); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
+                  <Volume2 size={14} /> Read Aloud
+                </button>
+              ) : null}
               {isMine && message.messageType === 'text' ? (
-                <button type="button" onClick={() => { onEdit(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
+                <button type="button" role="menuitem" onClick={() => { onEdit(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
                   <Pencil size={14} /> Edit
                 </button>
               ) : null}
               {isMine ? (
-                <button type="button" onClick={() => { onDelete(message); setMenuOpen(false); }} className={`${MENU_ITEM_CLASS} text-[var(--red-700)] hover:bg-[var(--red-100)]`}>
+                <button type="button" role="menuitem" onClick={() => { onDelete(message); setMenuOpen(false); }} className={`${MENU_ITEM_CLASS} text-[var(--red-700)] hover:bg-[var(--red-100)]`}>
                   <Trash2 size={14} /> Delete
                 </button>
               ) : null}
-            </motion.div>
+            </motion.div>,
+            document.body,
           ) : null}
         </div>
         ) : null}
+        </div>
       </div>
+      {isReadAloudOpen ? (
+        <div className={`mt-1 flex ${isMine ? 'justify-end' : 'justify-start pl-[30px]'}`}>
+          <MessageReadAloudBar
+            key={message.id}
+            message={message}
+            isMine={isMine}
+            translation={translation}
+            speech={speech}
+            onTranslateToLanguage={onTranslateToLanguage}
+          />
+        </div>
+      ) : null}
     </motion.div>
   );
 }

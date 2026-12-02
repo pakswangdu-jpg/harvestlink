@@ -14,6 +14,7 @@ import TypingIndicator from '../../components/messages/TypingIndicator';
 import { StartConversationState, NoConversationSelectedState } from '../../components/messages/ChatEmptyState';
 import { useAuth } from '../auth/AuthContext';
 import { useChatTyping } from '../../hooks/useChatTyping';
+import { useMessageSpeech } from '../../hooks/useMessageSpeech';
 import { getUserById } from '../../services/authService';
 import { getOrderById } from '../../services/orderService';
 import {
@@ -23,6 +24,7 @@ import { uploadChatAttachment } from '../../services/uploadService';
 import { MESSAGE_TRANSLATION_LANGUAGES, translateText } from '../../services/translateService';
 import { getInitials } from '../../utils/formatters';
 import { getListingContextMessageIds } from '../../utils/messageListingContext';
+import { detectMessageLanguage } from '../../utils/messageSpeech';
 import { getNavItemsForRole } from '../../utils/navItemsByRole';
 import { supabase } from '../../lib/supabaseClient';
 
@@ -150,6 +152,7 @@ export default function MessagesPage() {
   const [targetLang, setTargetLang] = useState('en');
   const [translations, setTranslations] = useState({});
   const [autoTranslate, setAutoTranslate] = useState(false);
+  const translationRequestTokensRef = useRef({});
   const translationInputs = JSON.stringify(messages
     .filter((message) => message.senderId !== currentUser.id && message.messageType === 'text' && message.text)
     .map(({ id, text }) => ({ id, text })));
@@ -161,17 +164,20 @@ export default function MessagesPage() {
     const translateNext = async () => {
       while (queue.length && !cancelled) {
         const message = queue.shift();
+        const detectedSource = detectMessageLanguage(message.text);
         setTranslations((previous) => ({
           ...previous,
           [message.id]: { visible: true, loading: true, lang: targetLang },
         }));
-        const result = await translateText(message.text, targetLang);
+        const result = await translateText(message.text, targetLang, {
+          sourceLang: detectedSource !== targetLang ? detectedSource : 'auto',
+        });
         if (cancelled) return;
         const sourceLanguage = MESSAGE_TRANSLATION_LANGUAGES.find((language) => language.value === result?.detectedSourceLang)?.label.split(' (')[0] || null;
         setTranslations((previous) => ({
           ...previous,
           [message.id]: result
-            ? { visible: true, loading: false, lang: targetLang, text: result.translated, sourceLanguage }
+            ? { visible: true, loading: false, lang: targetLang, text: result.translated, sourceLanguage, detectedSourceLang: result.detectedSourceLang || null }
             : { visible: true, loading: false, lang: targetLang, error: true },
         }));
       }
@@ -439,6 +445,7 @@ export default function MessagesPage() {
   const currentTransaction = participantOrders.find((order) => order.id === currentTransactionId) || null;
   const currentTrackingOrder = currentTransaction;
   const { isOtherTyping, notifyTyping, notifyStoppedTyping } = useChatTyping(otherPartyId);
+  const messageSpeech = useMessageSpeech(activeKey);
 
   useEffect(() => {
     if (!otherPartyId || threadNotFound) return undefined;
@@ -476,6 +483,9 @@ export default function MessagesPage() {
 
   const handleSendText = async (text, productContextOverride = null) => {
     if (editingMessage) {
+      if (messageSpeech.openMessageId === editingMessage.id || messageSpeech.playback.speakingMessageId === editingMessage.id) {
+        messageSpeech.stop({ clearCache: true });
+      }
       await editMessage(editingMessage.id, text);
       setEditingMessage(null);
       await refreshMessages();
@@ -516,6 +526,9 @@ export default function MessagesPage() {
   };
 
   const handleDelete = async (message) => {
+    if (messageSpeech.openMessageId === message.id || messageSpeech.playback.speakingMessageId === message.id) {
+      messageSpeech.close();
+    }
     await deleteMessage(message.id);
     setMessages((current) => current.map((entry) => (entry.id === message.id ? { ...entry, deleted: true, text: '' } : entry)));
   };
@@ -524,21 +537,45 @@ export default function MessagesPage() {
     navigator.clipboard?.writeText(message.text).catch(() => {});
   };
 
-  const handleToggleTranslate = async (message) => {
+  const handleTranslateToLanguage = async (message, requestedLang, sourceLangHint = null) => {
+    const lang = requestedLang || targetLang;
+    if (messageSpeech.playback.speakingMessageId === message.id) {
+      messageSpeech.stop({ clearCache: true });
+    }
+    const nextToken = (translationRequestTokensRef.current[message.id] || 0) + 1;
+    translationRequestTokensRef.current[message.id] = nextToken;
+
     const existing = translations[message.id];
-    if (existing?.lang === targetLang && (existing.text || existing.error)) {
-      setTranslations((previous) => ({ ...previous, [message.id]: { ...existing, visible: !existing.visible } }));
+    if (existing?.lang === lang && existing.text && !existing.error) {
+      setTranslations((previous) => ({ ...previous, [message.id]: { ...existing, visible: true, manual: true } }));
       return;
     }
-    setTranslations((previous) => ({ ...previous, [message.id]: { visible: true, loading: true, lang: targetLang } }));
-    const result = await translateText(message.text, targetLang);
+
+    const detectedSource = sourceLangHint || detectMessageLanguage(message.text);
+    setTranslations((previous) => ({ ...previous, [message.id]: { visible: true, loading: true, lang, manual: true } }));
+    const result = await translateText(message.text, lang, {
+      sourceLang: detectedSource && detectedSource !== lang ? detectedSource : 'auto',
+    });
+    if (translationRequestTokensRef.current[message.id] !== nextToken) return;
     const sourceLanguage = MESSAGE_TRANSLATION_LANGUAGES.find((language) => language.value === result?.detectedSourceLang)?.label.split(' (')[0] || null;
     setTranslations((previous) => ({
       ...previous,
       [message.id]: result
-        ? { visible: true, loading: false, lang: targetLang, text: result.translated, sourceLanguage }
-        : { visible: true, loading: false, lang: targetLang, error: true },
+        ? { visible: true, loading: false, lang, manual: true, text: result.translated, sourceLanguage, detectedSourceLang: result.detectedSourceLang || null }
+        : { visible: true, loading: false, lang, manual: true, error: true },
     }));
+  };
+
+  const handleToggleTranslate = async (message) => {
+    if (messageSpeech.playback.speakingMessageId === message.id) {
+      messageSpeech.stop({ clearCache: true });
+    }
+    const existing = translations[message.id];
+    if (existing?.visible) {
+      setTranslations((previous) => ({ ...previous, [message.id]: { ...existing, visible: false } }));
+      return;
+    }
+    await handleTranslateToLanguage(message, targetLang);
   };
 
   const handleForwardTo = async (targetThread) => {
@@ -587,7 +624,11 @@ export default function MessagesPage() {
                 returnTo={location.pathname}
                 returnState={location.state}
                 targetLang={targetLang}
-                onTargetLangChange={(language) => { setTargetLang(language); setAutoTranslate(true); }}
+                onTargetLangChange={(language) => {
+                  messageSpeech.stop({ clearCache: true });
+                  setTargetLang(language);
+                  setAutoTranslate(true);
+                }}
               />
               {!inquiryProductContext || currentUser.role === 'farmer' ? (
                 <ProductContextCard
@@ -630,7 +671,7 @@ export default function MessagesPage() {
                       const showDateSeparator = !previous || new Date(previous.createdAt).toDateString() !== new Date(message.createdAt).toDateString();
                       const isMine = message.senderId === currentUser.id;
                       const translation = translations[message.id];
-                      const showTranslation = Boolean(translation?.visible && translation.lang === targetLang);
+                      const showTranslation = Boolean(translation?.visible && (translation.manual || translation.lang === targetLang));
                       const isLastMine = isMine && index === messages.map((m) => m.senderId).lastIndexOf(currentUser.id);
 
                       return (
@@ -654,7 +695,10 @@ export default function MessagesPage() {
                             onCopy={handleCopy}
                             translation={showTranslation ? translation : null}
                             onToggleTranslate={handleToggleTranslate}
+                            onTranslateToLanguage={handleTranslateToLanguage}
                             showProductContext={listingContextMessageIds.has(message.id)}
+                            speech={messageSpeech}
+                            onReadAloud={messageSpeech.openForMessage}
                           />
                         </div>
                       );

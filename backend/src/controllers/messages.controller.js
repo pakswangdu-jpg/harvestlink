@@ -2,6 +2,7 @@ import { supabaseAdmin } from '../lib/supabaseClient.js';
 import { serializeMessage } from '../lib/serialize.js';
 import { createNotification } from '../lib/notify.js';
 import { ApiError } from '../lib/ApiError.js';
+import { synthesizeSpeechBuffer } from '../lib/messageTts.js';
 
 const DEFAULT_PAGE_SIZE = 30;
 const MESSAGE_SCHEMA_ERROR_CODES = new Set(['PGRST202', 'PGRST204', 'PGRST205', '42P01', '42703', '42883']);
@@ -395,4 +396,10 @@ export async function markDirectThreadRead(req, res) {
     .eq('read', false);
   if (error) throw new ApiError(error.message, 400);
   res.status(204).end();
+}
+
+export async function synthesizeMessageSpeech(req, res) {
+  const result = await synthesizeSpeechBuffer(req.body?.text, req.body?.language);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json(result);
 }

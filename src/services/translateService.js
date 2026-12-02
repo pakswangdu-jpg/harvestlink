@@ -1,5 +1,5 @@
 const TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single';
-const CACHE_PREFIX = 'harvestlink_translate_v1_';
+const CACHE_PREFIX = 'harvestlink_translate_v2_';
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
 
@@ -29,11 +29,12 @@ function writeCache(key, value) {
   }
 }
 
-export async function translateText(text, targetLang) {
+export async function translateText(text, targetLang, { sourceLang = 'auto' } = {}) {
   const trimmed = String(text || '').trim();
   if (!trimmed) return null;
 
-  const cacheKey = `${CACHE_PREFIX}${targetLang}__${trimmed}`;
+  const effectiveSource = sourceLang && sourceLang !== targetLang ? sourceLang : 'auto';
+  const cacheKey = `${CACHE_PREFIX}${effectiveSource}__${targetLang}__${trimmed}`;
   const cached = readCache(cacheKey);
   if (cached) return cached;
 
@@ -42,7 +43,7 @@ export async function translateText(text, targetLang) {
   try {
     const url = `${TRANSLATE_URL}?${new URLSearchParams({
       client: 'gtx',
-      sl: 'auto',
+      sl: effectiveSource,
       tl: targetLang,
       dt: 't',
       q: trimmed,
@@ -57,7 +58,8 @@ export async function translateText(text, targetLang) {
     const translated = segments.map((segment) => segment?.[0] || '').join('');
     if (!translated) return null;
 
-    const result = { translated, detectedSourceLang: data?.[2] || null };
+    const detectedSourceLang = effectiveSource !== 'auto' ? effectiveSource : (data?.[2] || null);
+    const result = { translated, detectedSourceLang };
     writeCache(cacheKey, result);
     return result;
   } catch {

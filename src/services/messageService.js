@@ -30,3 +30,7 @@ export async function markDirectThreadRead(otherUserId) {
 export async function getDirectThreads() {
   return apiClient.get('/messages/direct-threads');
 }
+
+export async function synthesizeMessageSpeech(text, language) {
+  return apiClient.post('/messages/speech', { text, language });
+}

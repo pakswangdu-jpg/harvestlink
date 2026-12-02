@@ -32,7 +32,7 @@ function parseExpirationAt(value) {
 
 function checkError(error) {
   if (!error) return;
-  if (['42703', 'PGRST204'].includes(error.code)) {
+  if (['42703', ' '].includes(error.code)) {
     throw new ApiError(
       'Donation pickup tracking is not enabled in the database. Apply the 20261112_donation_pickup_tracking.sql migration and retry.',
       503,
