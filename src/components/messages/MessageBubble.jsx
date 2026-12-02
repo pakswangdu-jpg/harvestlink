@@ -148,9 +148,9 @@ export default function MessageBubble({
       className={`messages-bubble-row group relative flex flex-col px-1 ${menuOpen ? 'z-30' : ''}`}
     >
       <div className={`flex items-end gap-1.5 ${isSystem ? 'justify-center' : isMine ? 'justify-end' : 'justify-start'}`}>
-        {!isMine && !isSystem ? <div className="w-6 shrink-0" /> : null}
+        {!isMine && !isSystem ? <div className="hidden w-6 shrink-0 sm:block" /> : null}
 
-        <div className={`relative ${isSystem ? 'w-full max-w-[90%] sm:max-w-[75%]' : 'max-w-[85%] sm:max-w-[75%] lg:max-w-[68%]'}`}>
+        <div className={`relative ${isSystem ? 'w-full max-w-[90%] sm:max-w-[75%]' : 'max-w-[calc(100%-2.5rem)] sm:max-w-[75%] lg:max-w-[68%]'}`}>
         <div className={`messages-bubble relative rounded-3xl px-4 py-2.5 shadow-sm ${
           isSystem
             ? 'rounded-xl border border-[var(--line)] bg-[var(--panel)] text-center text-[var(--muted)]'
@@ -245,7 +245,7 @@ export default function MessageBubble({
         </div>
 
         {!isSystem ? (
-        <div className={`absolute top-1/2 -translate-y-1/2 transition-opacity duration-150 ${menuOpen ? 'z-30 opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'} ${isMine ? '-left-8' : '-right-8'}`}>
+        <div className={`absolute top-1/2 -translate-y-1/2 transition-opacity duration-150 ${menuOpen ? 'z-30 opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 [@media(hover:none)]:opacity-100'} ${isMine ? '-left-8' : '-right-8'}`}>
           <button
             ref={menuButtonRef}
             type="button"
@@ -305,7 +305,7 @@ export default function MessageBubble({
         </div>
       </div>
       {isReadAloudOpen ? (
-        <div className={`mt-1 flex ${isMine ? 'justify-end' : 'justify-start pl-[30px]'}`}>
+        <div className={`mt-1 flex ${isMine ? 'justify-end' : 'justify-start sm:pl-[30px]'}`}>
           <MessageReadAloudBar
             key={message.id}
             message={message}
