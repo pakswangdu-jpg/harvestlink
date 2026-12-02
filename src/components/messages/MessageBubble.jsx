@@ -39,11 +39,44 @@ function ReplyPreview({ replyMessage, isMine }) {
   );
 }
 
-const MENU_ITEM_CLASS = 'flex w-full items-center gap-2 border-0 bg-transparent px-3 py-1.5 text-left text-[13px] text-[var(--text)] hover:bg-[var(--soft)]';
+const MENU_ITEM_CLASS = 'flex w-full items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-[13px] text-[var(--text)] hover:bg-[var(--soft)]';
 const MENU_ESTIMATED_WIDTH = 176;
-const MENU_ESTIMATED_HEIGHT = 196;
+const MENU_ESTIMATED_HEIGHT = 264;
 const MENU_VIEWPORT_PADDING = 8;
 const MENU_GAP = 6;
+const MENU_SCROLL_CLOSE_THRESHOLD = 16;
+
+function computeMenuPosition(buttonEl, menuEl, isMine) {
+  if (!buttonEl || typeof window === 'undefined') return null;
+  const rect = buttonEl.getBoundingClientRect();
+  const menuWidth = menuEl?.offsetWidth || MENU_ESTIMATED_WIDTH;
+  const menuHeight = menuEl?.offsetHeight || MENU_ESTIMATED_HEIGHT;
+
+  const viewportWidth = window.visualViewport?.width || window.innerWidth;
+  const viewportHeight = window.visualViewport?.height || window.innerHeight;
+  const scrollContainer = buttonEl.closest('.messages-conversation-scroll');
+  const scrollRect = scrollContainer?.getBoundingClientRect?.();
+
+  const boundsTop = scrollRect
+    ? Math.max(MENU_VIEWPORT_PADDING, scrollRect.top + MENU_VIEWPORT_PADDING)
+    : MENU_VIEWPORT_PADDING;
+  const boundsBottom = scrollRect
+    ? Math.min(viewportHeight - MENU_VIEWPORT_PADDING, scrollRect.bottom - MENU_VIEWPORT_PADDING)
+    : viewportHeight - MENU_VIEWPORT_PADDING;
+
+  const rawLeft = isMine ? rect.right - menuWidth : rect.left;
+  const maxLeft = Math.max(MENU_VIEWPORT_PADDING, viewportWidth - menuWidth - MENU_VIEWPORT_PADDING);
+  const left = Math.min(Math.max(MENU_VIEWPORT_PADDING, rawLeft), maxLeft);
+
+  const spaceBelow = boundsBottom - rect.bottom;
+  const spaceAbove = rect.top - boundsTop;
+  const openAbove = spaceBelow < menuHeight + MENU_GAP && spaceAbove > spaceBelow;
+  const rawTop = openAbove ? rect.top - menuHeight - MENU_GAP : rect.bottom + MENU_GAP;
+  const maxTop = Math.max(boundsTop, boundsBottom - menuHeight);
+  const top = Math.min(Math.max(boundsTop, rawTop), maxTop);
+
+  return { top, left, openAbove };
+}
 
 export default function MessageBubble({
   message, isMine, replyMessage, showStatus, onReply, onEdit, onDelete, onForward, onCopy, translation, onToggleTranslate,
@@ -58,23 +91,8 @@ export default function MessageBubble({
   useLayoutEffect(() => {
     if (!menuOpen || !menuButtonRef.current) return undefined;
     const updatePosition = () => {
-      if (!menuButtonRef.current) return;
-      const rect = menuButtonRef.current.getBoundingClientRect();
-      const menuWidth = menuRef.current?.offsetWidth || MENU_ESTIMATED_WIDTH;
-      const menuHeight = menuRef.current?.offsetHeight || MENU_ESTIMATED_HEIGHT;
-
-      const rawLeft = isMine ? rect.right - menuWidth : rect.left;
-      const maxLeft = Math.max(MENU_VIEWPORT_PADDING, window.innerWidth - menuWidth - MENU_VIEWPORT_PADDING);
-      const left = Math.min(Math.max(MENU_VIEWPORT_PADDING, rawLeft), maxLeft);
-
-      const spaceBelow = window.innerHeight - rect.bottom - MENU_VIEWPORT_PADDING;
-      const spaceAbove = rect.top - MENU_VIEWPORT_PADDING;
-      const openAbove = spaceBelow < menuHeight + MENU_GAP && spaceAbove > spaceBelow;
-      const rawTop = openAbove ? rect.top - menuHeight - MENU_GAP : rect.bottom + MENU_GAP;
-      const maxTop = Math.max(MENU_VIEWPORT_PADDING, window.innerHeight - menuHeight - MENU_VIEWPORT_PADDING);
-      const top = Math.min(Math.max(MENU_VIEWPORT_PADDING, rawTop), maxTop);
-
-      setMenuPosition({ top, left, openAbove });
+      const next = computeMenuPosition(menuButtonRef.current, menuRef.current, isMine);
+      if (next) setMenuPosition(next);
     };
 
     updatePosition();
@@ -84,7 +102,12 @@ export default function MessageBubble({
 
   useEffect(() => {
     if (!menuOpen) return undefined;
-    const closeMenu = () => setMenuOpen(false);
+    const scrollContainer = menuButtonRef.current?.closest('.messages-conversation-scroll') || null;
+    const openedScrollTop = scrollContainer?.scrollTop ?? window.scrollY;
+    const reposition = () => {
+      const next = computeMenuPosition(menuButtonRef.current, menuRef.current, isMine);
+      if (next) setMenuPosition(next);
+    };
     const handlePointerDown = (event) => {
       if (menuRef.current?.contains(event.target) || menuButtonRef.current?.contains(event.target)) return;
       setMenuOpen(false);
@@ -94,20 +117,37 @@ export default function MessageBubble({
     };
     const handleScroll = (event) => {
       if (menuRef.current?.contains(event.target)) return;
-      setMenuOpen(false);
+      const currentScrollTop = scrollContainer?.scrollTop ?? window.scrollY;
+      if (Math.abs(currentScrollTop - openedScrollTop) > MENU_SCROLL_CLOSE_THRESHOLD) {
+        setMenuOpen(false);
+        return;
+      }
+      reposition();
     };
 
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', closeMenu);
+    window.addEventListener('resize', reposition);
+    window.visualViewport?.addEventListener('resize', reposition);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('resize', closeMenu);
+      window.removeEventListener('resize', reposition);
+      window.visualViewport?.removeEventListener('resize', reposition);
     };
-  }, [menuOpen]);
+  }, [menuOpen, isMine]);
+
+  const handleToggleMenu = (event) => {
+    event.stopPropagation();
+    setMenuOpen((open) => {
+      if (open) return false;
+      const next = computeMenuPosition(menuButtonRef.current, menuRef.current, isMine);
+      if (next) setMenuPosition(next);
+      return true;
+    });
+  };
   const donationContextIsMine = isMine && !isSystem;
   const canTranslate = Boolean(!isSystem && !message.deleted && message.messageType === 'text' && message.text?.trim());
   const canReadAloud = Boolean(!isSystem && !message.deleted && message.messageType === 'text' && message.text?.trim() && onReadAloud);
@@ -271,8 +311,9 @@ export default function MessageBubble({
             aria-label="Message actions"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-            className="flex h-7 w-7 items-center justify-center rounded-full border-0 bg-[var(--panel)] p-0 text-[var(--muted)] shadow-sm ring-1 ring-[var(--line)] hover:text-[var(--text)]"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={handleToggleMenu}
+            className="flex h-7 w-7 touch-manipulation items-center justify-center rounded-full border-0 bg-[var(--panel)] p-0 text-[var(--muted)] shadow-sm ring-1 ring-[var(--line)] hover:text-[var(--text)]"
           >
             <MoreHorizontal size={15} />
           </button>
@@ -280,10 +321,11 @@ export default function MessageBubble({
             <motion.div
               ref={menuRef}
               role="menu"
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.12 }}
               style={menuPosition ? { top: `${menuPosition.top}px`, left: `${menuPosition.left}px` } : { top: '-9999px', left: '-9999px' }}
-              className="fixed z-[9999] w-44 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-elevated)] py-1 shadow-lg"
+              className="fixed z-[9999] max-h-[min(70dvh,320px)] w-44 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--surface-elevated)] py-1 shadow-lg"
             >
               <button type="button" role="menuitem" onClick={() => { onReply(message); setMenuOpen(false); }} className={MENU_ITEM_CLASS}>
                 <Reply size={14} /> Reply

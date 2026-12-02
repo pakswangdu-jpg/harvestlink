@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Loader2, Pause, Play, RotateCcw, Square, Volume2, X } from 'lucide-react';
 import {
   detectMessageLanguage,
@@ -134,8 +134,15 @@ export default function MessageReadAloudBar({
             ? 'Finished'
             : '';
 
+  const barRef = useRef(null);
+
+  useEffect(() => {
+    barRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, []);
+
   return (
     <div
+      ref={barRef}
       role="region"
       aria-label="Read aloud controls"
       className={`messages-tts-bar mt-1.5 w-full max-w-[360px] rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[var(--text)] shadow-sm ${isMine ? 'ml-auto' : 'mr-auto'}`}

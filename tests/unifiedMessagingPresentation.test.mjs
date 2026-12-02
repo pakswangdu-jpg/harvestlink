@@ -285,6 +285,8 @@ test('message action menu portals above sibling messages and flips inside the vi
   assert.match(messageBubble, /menuOpen \? 'z-30 opacity-100'/);
   assert.match(messageBubble, /opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 \[@media\(hover:none\)\]:opacity-100/);
   assert.match(messageBubble, /max-w-\[calc\(100%-2\.5rem\)\]/);
+  assert.match(messageBubble, /closest\('\.messages-conversation-scroll'\)/);
+  assert.match(messageBubble, /MENU_SCROLL_CLOSE_THRESHOLD/);
   assert.match(messageBubble, /openAbove/);
 });
 
