@@ -282,9 +282,18 @@ export default function MessageReadAloudBar({
       ) : null}
 
       {voiceNotice ? (
-        <p className="mt-2 text-[12px] leading-snug text-[var(--muted)]">
-          {voiceNotice}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] leading-snug text-[var(--muted)]">
+          <p className="m-0">{voiceNotice}</p>
+          {translationError && onTranslateToLanguage ? (
+            <button
+              type="button"
+              onClick={() => onTranslateToLanguage(message, selectedLanguage, detectedOriginalLang)}
+              className="border-0 bg-transparent p-0 text-[12px] font-semibold text-[var(--green-700)] hover:underline"
+            >
+              Retry
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {validationMessage ? (

@@ -34,3 +34,7 @@ export async function getDirectThreads() {
 export async function synthesizeMessageSpeech(text, language) {
   return apiClient.post('/messages/speech', { text, language });
 }
+
+export async function translateMessageViaApi(text, targetLang, sourceLang = 'auto') {
+  return apiClient.post('/messages/translate', { text, targetLang, sourceLang });
+}

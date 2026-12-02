@@ -237,6 +237,25 @@ export default function MessageBubble({
                 >
                   Show original
                 </button>
+              ) : !translation.loading && translation.error ? (
+                <div className="mt-1 flex items-center gap-3">
+                  {onTranslateToLanguage ? (
+                    <button
+                      type="button"
+                      onClick={() => onTranslateToLanguage(message, translation.lang)}
+                      className={`border-0 bg-transparent p-0 text-[11px] font-medium hover:underline ${isMine ? 'text-emerald-100' : 'text-[var(--green-700)]'}`}
+                    >
+                      Retry
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => onToggleTranslate(message)}
+                    className={`border-0 bg-transparent p-0 text-[11px] font-medium hover:underline ${isMine ? 'text-emerald-100/80' : 'text-[var(--muted)]'}`}
+                  >
+                    Hide
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : null}

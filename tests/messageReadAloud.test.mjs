@@ -26,6 +26,13 @@ import {
   splitSpeechChunks,
   synthesizeSpeechBuffer,
 } from '../backend/src/lib/messageTts.js';
+import {
+  parseDictChromeResponse,
+  parseGoogleSingleResponse,
+  parseMyMemoryResponse,
+  translateChatMessage,
+} from '../backend/src/lib/messageTranslate.js';
+import { translateText } from '../src/services/translateService.js';
 
 class FakeUtterance {
   constructor(text) {
@@ -651,18 +658,113 @@ test('voice selection always prioritizes female AI voices and avoids male/roboti
   assert.equal(resilientController.getState().engine, 'audio');
   assert.equal(resilientController.getState().status, 'playing');
 
-  const [bubble, readAloudBar, messagesPage, translateService] = await Promise.all([
+  const [bubble, readAloudBar, messagesPage, translateService, messagesRoute] = await Promise.all([
     readFile(new URL('../src/components/messages/MessageBubble.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/messages/MessageReadAloudBar.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/features/messages/MessagesPage.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/services/translateService.js', import.meta.url), 'utf8'),
+    readFile(new URL('../backend/src/routes/messages.routes.js', import.meta.url), 'utf8'),
   ]);
   assert.doesNotMatch(bubble, /const canTranslate = !isMine/);
+  assert.match(bubble, /Retry/);
   assert.match(readAloudBar, /onTranslateToLanguage\(message, nextLanguage, detectedOriginalLang\)/);
   assert.match(readAloudBar, /selectionMatchesCurrentTranslation/);
+  assert.match(readAloudBar, /Retry/);
   assert.match(messagesPage, /translationRequestTokensRef/);
   assert.match(translateService, /harvestlink_translate_v2_/);
   assert.match(translateService, /sl: effectiveSource/);
+  assert.match(messagesRoute, /router\.post\('\/translate'/);
+});
+
+test('translation service falls back across backend proxy, dict-chrome-ex, and MyMemory when gtx is rate-limited', async () => {
+  assert.deepEqual(
+    parseGoogleSingleResponse([[['Magkano po?', 'Tagpila?']], null, 'ceb'], 'auto'),
+    { translated: 'Magkano po?', detectedSourceLang: 'ceb' },
+  );
+  assert.deepEqual(
+    parseDictChromeResponse([['How much is garlic?', 'ceb']], 'auto'),
+    { translated: 'How much is garlic?', detectedSourceLang: 'ceb' },
+  );
+  assert.deepEqual(
+    parseDictChromeResponse(['Magkano ang bawang?'], 'ceb'),
+    { translated: 'Magkano ang bawang?', detectedSourceLang: 'ceb' },
+  );
+  assert.deepEqual(
+    parseMyMemoryResponse({ responseStatus: 200, quotaFinished: false, responseData: { translatedText: 'How much?' } }, 'ceb'),
+    { translated: 'How much?', detectedSourceLang: 'ceb' },
+  );
+  assert.equal(
+    parseMyMemoryResponse({ responseStatus: 200, quotaFinished: false, responseData: { translatedText: 'MYMEMORY WARNING: limit' } }, 'ceb'),
+    null,
+  );
+
+  // 1. Direct gtx fails (429) -> backend proxy succeeds.
+  let backendCalls = 0;
+  const viaBackend = await translateText('tagpila ang ahos?', 'tl', {
+    sourceLang: 'ceb',
+    skipCache: true,
+    fetchImpl: async () => ({ ok: false, status: 429 }),
+    translateViaBackend: async (text, targetLang, sourceLang) => {
+      backendCalls += 1;
+      assert.equal(text, 'tagpila ang ahos?');
+      assert.equal(targetLang, 'tl');
+      assert.equal(sourceLang, 'ceb');
+      return { translated: 'magkano ang bawang?', detectedSourceLang: 'ceb' };
+    },
+  });
+  assert.equal(backendCalls, 1);
+  assert.deepEqual(viaBackend, { translated: 'magkano ang bawang?', detectedSourceLang: 'ceb' });
+
+  // 2. Direct gtx + backend fail -> dict-chrome-ex succeeds.
+  const viaDict = await translateText('naa kay kamatis?', 'en', {
+    sourceLang: 'ceb',
+    skipCache: true,
+    translateViaBackend: async () => null,
+    fetchImpl: async (url) => {
+      if (url.includes('clients5.google.com')) {
+        return { ok: true, status: 200, json: async () => ['do you have tomatoes?'] };
+      }
+      return { ok: false, status: 429 };
+    },
+  });
+  assert.deepEqual(viaDict, { translated: 'do you have tomatoes?', detectedSourceLang: 'ceb' });
+
+  // 3. All Google endpoints fail -> MyMemory succeeds.
+  const viaMyMemory = await translateText('maayong buntag sir', 'en', {
+    sourceLang: 'ceb',
+    skipCache: true,
+    translateViaBackend: async () => null,
+    fetchImpl: async (url) => {
+      if (url.includes('mymemory.translated.net')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            responseStatus: 200,
+            quotaFinished: false,
+            responseData: { translatedText: 'Good morning sir' },
+          }),
+        };
+      }
+      return { ok: false, status: 429 };
+    },
+  });
+  assert.deepEqual(viaMyMemory, { translated: 'Good morning sir', detectedSourceLang: 'ceb' });
+
+  // 4. Backend helper cascades through gtx -> tw-ob -> dict -> MyMemory and caches result.
+  const backendUrls = [];
+  const backendRes = await translateChatMessage('tagpila ang sibuyas?', 'tl', {
+    sourceLang: 'ceb',
+    fetchImpl: async (url) => {
+      backendUrls.push(url);
+      if (url.includes('client=tw-ob')) {
+        return { ok: true, status: 200, json: async () => [[['magkano ang sibuyas?', 'tagpila ang sibuyas?']], null, 'ceb'] };
+      }
+      return { ok: false, status: 429 };
+    },
+  });
+  assert.deepEqual(backendRes, { translated: 'magkano ang sibuyas?', detectedSourceLang: 'ceb' });
+  assert.equal(backendUrls.length, 2);
 });
 
 

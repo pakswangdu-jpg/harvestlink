@@ -160,8 +160,9 @@ export default function MessagesPage() {
   useEffect(() => {
     if (!autoTranslate) return undefined;
     let cancelled = false;
-    const queue = JSON.parse(translationInputs);
-    const translateNext = async () => {
+    // Translate newest messages first sequentially to avoid bursting browser IP rate limits.
+    const queue = JSON.parse(translationInputs).reverse();
+    const translateSequentially = async () => {
       while (queue.length && !cancelled) {
         const message = queue.shift();
         const detectedSource = detectMessageLanguage(message.text);
@@ -169,6 +170,7 @@ export default function MessagesPage() {
           ...previous,
           [message.id]: { visible: true, loading: true, lang: targetLang },
         }));
+        const startedAt = Date.now();
         const result = await translateText(message.text, targetLang, {
           sourceLang: detectedSource !== targetLang ? detectedSource : 'auto',
         });
@@ -180,10 +182,13 @@ export default function MessagesPage() {
             ? { visible: true, loading: false, lang: targetLang, text: result.translated, sourceLanguage, detectedSourceLang: result.detectedSourceLang || null }
             : { visible: true, loading: false, lang: targetLang, error: true },
         }));
+        // Add a brief pause only after network fetches (instant localStorage cache hits skip delay).
+        if (queue.length && !cancelled && Date.now() - startedAt > 40) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
+        }
       }
     };
-    // Limit concurrent requests; polling identical messages must not restart translation.
-    for (let worker = 0; worker < 3; worker += 1) void translateNext();
+    void translateSequentially();
     return () => { cancelled = true; };
   }, [autoTranslate, targetLang, translationInputs]);
 
