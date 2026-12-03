@@ -17543,6 +17543,198 @@ td {
   align-items: stretch;
 }
 
+.marketplace-page .marketplace-view-filter {
+  flex: 0 1 168px;
+  min-width: 150px;
+}
+
+/* Compact view: denser cards so more listings fit on screen */
+.marketplace-page .product-grid.marketplace-view-compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
+  gap: 12px;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .marketplace-product-card:focus-within {
+  z-index: 20;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .admin-reference-notice {
+  position: relative;
+  padding: 7px 0 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .admin-reference-trigger {
+  height: auto;
+  min-height: 0;
+  gap: 5px;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .admin-reference-notice strong {
+  font-size: 11.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .marketplace-product-card > .product-card-media-trigger {
+  aspect-ratio: 16 / 10;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .marketplace-product-card > div {
+  gap: 10px;
+  padding: 12px;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .marketplace-product-card > div > .flex.flex-col.gap-3 {
+  gap: 6px;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .product-card-category {
+  font-size: 11.5px;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .product-card-name {
+  font-size: 15.5px;
+  line-height: 1.3;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .product-card-description {
+  margin-top: 2px;
+  font-size: 12px;
+  -webkit-line-clamp: 1;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .product-card-meta,
+.marketplace-page .product-grid.marketplace-view-compact .product-card-trust,
+.marketplace-page .product-grid.marketplace-view-compact .product-card-expiry {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .marketplace-product-card > div > .mt-auto {
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .product-card-price {
+  font-size: 17px;
+}
+
+.marketplace-page .product-grid.marketplace-view-compact .product-card-actions button,
+.marketplace-page .product-grid.marketplace-view-compact .product-card-actions a {
+  height: 36px;
+  font-size: 12.5px;
+  padding-inline: 10px;
+}
+
+/* List view: horizontal full-width rows with pixel-aligned columns */
+.marketplace-page .product-grid.marketplace-view-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .marketplace-product-card {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: stretch;
+  height: auto;
+  overflow: visible;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .marketplace-product-card:focus-within {
+  z-index: 20;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > .product-card-media-trigger {
+  width: 200px;
+  height: 100%;
+  min-height: 156px;
+  aspect-ratio: auto;
+  border-radius: 7px 0 0 7px;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > div > .flex.flex-col.gap-3 {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 16px 20px;
+  gap: 6px;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > div > .mt-auto {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  margin-top: 0;
+  padding: 16px 18px;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+  gap: 10px;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .product-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .product-card-actions > :only-child {
+  grid-column: 1 / -1;
+}
+
+.marketplace-page .product-grid.marketplace-view-list .product-card-actions button,
+.marketplace-page .product-grid.marketplace-view-list .product-card-actions a {
+  height: 36px;
+  min-width: 0;
+  padding-inline: 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .marketplace-page .product-grid.marketplace-view-list .marketplace-product-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > .product-card-media-trigger {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    border-radius: 7px 7px 0 0;
+  }
+
+  .marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > div > .flex.flex-col.gap-3 {
+    padding: 14px 14px 12px;
+  }
+
+  .marketplace-page .product-grid.marketplace-view-list .marketplace-product-card > div > .mt-auto {
+    padding: 12px 14px 14px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
 .marketplace-page .marketplace-product-card {
   position: relative;
   overflow: visible;

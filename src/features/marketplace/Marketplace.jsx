@@ -1,4 +1,4 @@
-import { Award, Layers, MapPin, Search, Tag, Wallet, X } from 'lucide-react';
+import { Award, Grid3x3, Layers, LayoutGrid, List, MapPin, Search, Tag, Wallet, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import AppShell from '../../components/layout/AppShell';
@@ -191,11 +191,36 @@ function PriceRangeSlider({ minPrice, maxPrice, bounds, onCommit }) {
   );
 }
 
+const VIEW_MODE_STORAGE_KEY = 'harvestlink_marketplace_view_mode';
+const VALID_VIEW_MODES = ['grid', 'compact', 'list'];
+
+function readSavedViewMode() {
+  try {
+    const saved = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    return VALID_VIEW_MODES.includes(saved) ? saved : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+
 export default function Marketplace() {
   const { currentUser } = useAuth();
   const { categoryNames } = useCatalog();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(() => searchParams.get('search') || '');
+  const [viewMode, setViewMode] = useState(readSavedViewMode);
+
+  const handleViewModeChange = (nextMode) => {
+    const resolved = VALID_VIEW_MODES.includes(nextMode) ? nextMode : 'grid';
+    setViewMode(resolved);
+    try {
+      localStorage.setItem(VIEW_MODE_STORAGE_KEY, resolved);
+    } catch {
+      // Ignore storage failures in private browsing modes.
+    }
+  };
+
+  const ViewModeIcon = viewMode === 'list' ? List : viewMode === 'compact' ? Grid3x3 : LayoutGrid;
 
 
 
@@ -407,13 +432,26 @@ export default function Marketplace() {
               {SALES_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
+          <label className="location-filter marketplace-view-filter" htmlFor="marketplace-view-mode">
+            <ViewModeIcon size={16} aria-hidden="true" />
+            <select
+              id="marketplace-view-mode"
+              aria-label="Product view layout"
+              value={viewMode}
+              onChange={(event) => handleViewModeChange(event.target.value)}
+            >
+              <option value="grid">Grid view</option>
+              <option value="compact">Compact view</option>
+              <option value="list">List view</option>
+            </select>
+          </label>
         </div>
       </section>
 
       {referenceError ? <p className="muted" role="status">{referenceError}</p> : null}
       {loadError ? <p className="marketplace-load-state" role="alert">{loadError}</p> : null}
       {isLoading ? <p className="marketplace-load-state" role="status">Loading products...</p> : filteredProducts.length ? (
-        <section className="product-grid">
+        <section className={`product-grid marketplace-view-${viewMode}`}>
           {filteredProducts.map((product) => <ProductCard key={product.id} product={product} className="marketplace-product-card" marketReference={referencesByCommodity.get(matchCommodity(product.name)?.id)} />)}
         </section>
       ) : !loadError ? (
