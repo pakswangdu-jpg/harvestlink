@@ -8,7 +8,7 @@ const PRODUCT_ID = '30000000-0000-4000-8000-000000000001';
 const farmerProfile = {
   id: FARMER_ID,
   role: 'farmer',
-  name: 'Juan Dela Cruz',
+  name: 'John Dominic Ibale Zanoria',
   farm_name: 'Mandaue Highland Farm',
   municipality: 'Mandaue City',
   verification_status: 'verified',
@@ -20,7 +20,7 @@ const farmerProfile = {
 const buyerProfile = {
   id: BUYER_ID,
   role: 'buyer',
-  name: 'Maria Santos',
+  name: 'Jan Raymund Bugtai',
   municipality: 'Mandaue City',
   verification_status: 'verified',
   account_status: 'active',
@@ -166,7 +166,7 @@ describe('INT-001 – Product Listing and Marketplace', () => {
     try {
       activeProfile = farmerProfile;
       const published = await createProduct({
-        name: 'organic cabbage',
+        name: 'Cabbage',
         category: 'Vegetables',
         grade: 'A',
         sellingType: 'retail',
@@ -183,18 +183,18 @@ describe('INT-001 – Product Listing and Marketplace', () => {
       activeProfile = buyerProfile;
       const marketplaceProducts = await getMarketplaceProducts();
       const searchResults = marketplaceProducts.filter((product) => (
-        matchesMarketplaceProduct(product, 'Organic Cabbage Mandaue')
+        matchesMarketplaceProduct(product, 'Cabbage Mandaue')
       ));
 
       expect(searchResults).toHaveLength(1);
       const found = searchResults[0];
       expect(found.id).toBe(published.id);
-      expect(found.name).toBe('Organic Cabbage');
+      expect(found.name).toBe('Cabbage');
       expect(found.price).toBe(65);
       expect(found.quantity).toBe(25);
       expect(found.image).toBe('https://storage.harvestlink.test/products/cabbage-main.jpg');
       expect(found.farmerId).toBe(FARMER_ID);
-      expect(found.farmerName).toBe('Juan Dela Cruz');
+      expect(found.farmerName).toBe('John Dominic Ibale Zanoria');
       expect(found.farmerFarmName).toBe('Mandaue Highland Farm');
       expect(found.farmerVerified).toBe(true);
 

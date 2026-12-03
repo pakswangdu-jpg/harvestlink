@@ -1,3 +1,30 @@
+const HIGH_ACCURACY_OPTIONS = { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 };
+const FALLBACK_ACCURACY_OPTIONS = { enableHighAccuracy: false, maximumAge: 120000, timeout: 10000 };
+
+function hasValidCoords(coords) {
+  return Number.isFinite(coords?.latitude)
+    && Number.isFinite(coords?.longitude)
+    && Math.abs(coords.latitude) <= 90
+    && Math.abs(coords.longitude) <= 180;
+}
+
+function errorMessageForCode(code) {
+  return code === 1
+    ? 'Allow location in your browser site settings, then try Start delivery again.'
+    : code === 3
+      ? 'Location timed out. Turn on device Location Services and try again.'
+      : 'Your location is unavailable. Turn on device Location Services and try again.';
+}
+
+async function isLocationPermissionGranted(browserNavigator) {
+  try {
+    const status = await browserNavigator?.permissions?.query?.({ name: 'geolocation' });
+    return status?.state === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 // Browser permission only: coordinates from this check are never saved or shared.
 export function requireDeliveryLocation(browserNavigator = navigator, secureContext = window.isSecureContext !== false) {
   return new Promise((resolve, reject) => {
@@ -9,22 +36,36 @@ export function requireDeliveryLocation(browserNavigator = navigator, secureCont
       reject(new Error('This browser does not support location. Use a browser with location access to start delivery.'));
       return;
     }
-    browserNavigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)
-          || Math.abs(coords.latitude) > 90 || Math.abs(coords.longitude) > 180) {
-          reject(new Error('Your location is unavailable. Turn on device Location Services and try again.'));
-          return;
-        }
-        resolve();
-      },
-      (error) => reject(new Error(error.code === 1
-        ? 'Allow location in your browser site settings, then try Start delivery again.'
-        : error.code === 3
-          ? 'Location timed out. Turn on device Location Services and try again.'
-          : 'Your location is unavailable. Turn on device Location Services and try again.')),
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
-    );
+
+    const requestFix = (options, allowFallback) => {
+      browserNavigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          if (!hasValidCoords(coords)) {
+            reject(new Error('Your location is unavailable. Turn on device Location Services and try again.'));
+            return;
+          }
+          resolve();
+        },
+        async (error) => {
+          if (error?.code === 1) {
+            reject(new Error(errorMessageForCode(1)));
+            return;
+          }
+          if (allowFallback) {
+            requestFix(FALLBACK_ACCURACY_OPTIONS, false);
+            return;
+          }
+          if (await isLocationPermissionGranted(browserNavigator)) {
+            resolve();
+            return;
+          }
+          reject(new Error(errorMessageForCode(error?.code)));
+        },
+        options,
+      );
+    };
+
+    requestFix(HIGH_ACCURACY_OPTIONS, true);
   });
 }
 

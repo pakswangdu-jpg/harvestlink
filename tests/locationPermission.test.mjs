@@ -39,10 +39,36 @@ test('delivery permission requires a fresh valid fix, without saving coordinates
   let success;
   const request = requireDeliveryLocation({ geolocation: { getCurrentPosition(ok, fail, options) {
     success = ok;
-    assert.deepEqual(options, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    assert.deepEqual(options, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
   } } }, true);
   success({ coords: { latitude: 10.31, longitude: 123.91 } });
   assert.equal(await request, undefined);
+});
+
+test('delivery falls back to low-accuracy fix or granted browser permission when high-accuracy GPS times out', async () => {
+  let calls = 0;
+  const fallbackRequest = requireDeliveryLocation({
+    geolocation: {
+      getCurrentPosition(ok, fail, options) {
+        calls += 1;
+        if (calls === 1) {
+          assert.equal(options.enableHighAccuracy, true);
+          fail({ code: 3 });
+          return;
+        }
+        assert.equal(options.enableHighAccuracy, false);
+        ok({ coords: { latitude: 10.31, longitude: 123.91 } });
+      },
+    },
+  }, true);
+  assert.equal(await fallbackRequest, undefined);
+  assert.equal(calls, 2);
+
+  const grantedRequest = requireDeliveryLocation({
+    geolocation: { getCurrentPosition(_ok, fail) { fail({ code: 3 }); } },
+    permissions: { async query() { return { state: 'granted' }; } },
+  }, true);
+  assert.equal(await grantedRequest, undefined);
 });
 
 test('delivery cannot start with denied, unavailable, timed out, invalid or unsupported location', async () => {

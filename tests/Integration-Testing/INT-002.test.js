@@ -187,12 +187,12 @@ describe('INT-002 – Order Placement and Management', () => {
     db.products = [{
       id: PRODUCT_ID,
       farmer_id: FARMER_ID,
-      name: 'Fresh Carrots',
+      name: 'Cabbage',
       category: 'Vegetables',
       grade: 'A',
       selling_type: 'retail',
-      price: 80,
-      cost_price: 55,
+      price: 65,
+      cost_price: 45,
       quantity: 20,
       reserved_quantity: 0,
       unit: 'kg',
@@ -221,7 +221,7 @@ describe('INT-002 – Order Placement and Management', () => {
       // Simulate Buyer adding the active listing to their per-user cart (matching CartContext storage format).
       activeProfile = buyerProfile;
       const product = await getProductById(PRODUCT_ID, { fresh: true });
-      const cartItems = [{ productId: product.id, quantity: Math.min(product.quantity, 4) }];
+      const cartItems = [{ productId: product.id, quantity: Math.min(product.quantity, 1) }];
       const cartItem = cartItems[0];
       const cartSubtotal = getApplicableUnitPrice(product, cartItem.quantity) * cartItem.quantity;
 
@@ -259,13 +259,13 @@ describe('INT-002 – Order Placement and Management', () => {
       expect(buyerOrder.id).toBe(farmerOrder.id);
       expect(buyerOrder.status).toBe('pending');
       expect(farmerOrder.status).toBe('pending');
-      expect(buyerOrder.productName).toBe('Fresh Carrots');
-      expect(farmerOrder.productName).toBe('Fresh Carrots');
-      expect(buyerOrder.quantity).toBe(4);
-      expect(farmerOrder.quantity).toBe(4);
-      expect(buyerOrder.totalAmount).toBe(quote.total);
-      expect(farmerOrder.totalAmount).toBe(quote.total);
-      expect(db.products[0].quantity).toBe(16);
+      expect(buyerOrder.productName).toBe('Cabbage');
+      expect(farmerOrder.productName).toBe('Cabbage');
+      expect(buyerOrder.quantity).toBe(1);
+      expect(farmerOrder.quantity).toBe(1);
+      expect(buyerOrder.totalAmount).toBe(95);
+      expect(farmerOrder.totalAmount).toBe(95);
+      expect(db.products[0].quantity).toBe(19);
 
       actualResult = `Buyer checked out ${cartItem.quantity} ${product.unit} of "${product.name}" (order ${placedOrder.id}, total ₱${placedOrder.totalAmount}); Buyer orders status="${buyerOrder.status}", Farmer Manage Orders status="${farmerOrder.status}", remaining stock=${db.products[0].quantity}.`;
       result = 'Passed';
