@@ -233,7 +233,7 @@ describe('INT-014 – Product Removal', () => {
     db.products = [{
       id: PRODUCT_ID,
       farmer_id: FARMER_ID,
-      name: 'Sweet Corn',
+      name: 'Organic Highland Cabbage',
       category: 'Vegetables',
       grade: 'A',
       selling_type: 'retail',
@@ -242,9 +242,9 @@ describe('INT-014 – Product Removal', () => {
       quantity: 30,
       unit: 'kg',
       location: 'Mandaue City',
-      description: 'Fresh yellow sweet corn',
-      image_url: 'https://storage.harvestlink.test/products/corn.jpg',
-      image_urls: ['https://storage.harvestlink.test/products/corn.jpg'],
+      description: 'Freshly harvested organic highland cabbage',
+      image_url: 'https://storage.harvestlink.test/products/cabbage.jpg',
+      image_urls: ['https://storage.harvestlink.test/products/cabbage.jpg'],
       status: 'active',
       price_review: null,
       expiration_date: '2027-06-30',
@@ -255,8 +255,8 @@ describe('INT-014 – Product Removal', () => {
       id: EXISTING_ORDER_ID,
       product_id: PRODUCT_ID,
       product_id_snapshot: PRODUCT_ID,
-      product_name: 'Sweet Corn',
-      product_image_url: 'https://storage.harvestlink.test/products/corn.jpg',
+      product_name: 'Organic Highland Cabbage',
+      product_image_url: 'https://storage.harvestlink.test/products/cabbage.jpg',
       unit: 'kg',
       unit_price: 55,
       farmer_id: FARMER_ID,
@@ -295,7 +295,7 @@ describe('INT-014 – Product Removal', () => {
       // Buyer searches Marketplace for the deactivated listing -> excluded.
       activeProfile = buyerProfile;
       const afterDeactivateSearch = (await getMarketplaceProducts()).filter((p) => (
-        matchesMarketplaceProduct(p, 'Sweet Corn')
+        matchesMarketplaceProduct(p, 'Organic Highland Cabbage')
       ));
       expect(afterDeactivateSearch).toHaveLength(0);
 
@@ -316,7 +316,7 @@ describe('INT-014 – Product Removal', () => {
       // Buyer searches Marketplace again -> excluded; purchase attempt rejected as not found.
       activeProfile = buyerProfile;
       const afterDeleteSearch = (await getMarketplaceProducts()).filter((p) => (
-        matchesMarketplaceProduct(p, 'Sweet Corn')
+        matchesMarketplaceProduct(p, 'Organic Highland Cabbage')
       ));
       expect(afterDeleteSearch).toHaveLength(0);
 
@@ -340,15 +340,15 @@ describe('INT-014 – Product Removal', () => {
       expect(buyerOrder).toBeDefined();
       expect(farmerOrder).toBeDefined();
       expect(buyerOrder.productId).toBe(PRODUCT_ID);
-      expect(buyerOrder.productName).toBe('Sweet Corn');
+      expect(buyerOrder.productName).toBe('Organic Highland Cabbage');
       expect(buyerOrder.quantity).toBe(4);
       expect(buyerOrder.totalAmount).toBe(250);
       expect(buyerOrder.status).toBe('completed');
       expect(farmerOrder.id).toBe(EXISTING_ORDER_ID);
-      expect(farmerOrder.productName).toBe('Sweet Corn');
+      expect(farmerOrder.productName).toBe('Organic Highland Cabbage');
       expect(farmerOrder.totalAmount).toBe(250);
 
-      actualResult = `Deactivated then deleted "Sweet Corn" (${PRODUCT_ID}); Buyer Marketplace search returned 0 matches in both states and purchase attempts were rejected ("This product is no longer available." / "Product was not found."). Existing order ${EXISTING_ORDER_ID} remained intact for both Buyer and Farmer (product="${buyerOrder.productName}", qty=${buyerOrder.quantity} kg, total=₱${buyerOrder.totalAmount}, status="${buyerOrder.status}").`;
+      actualResult = `Deactivated then deleted "Organic Highland Cabbage" (${PRODUCT_ID}); Buyer Marketplace search returned 0 matches ("No matching products") in both states and purchase attempts were rejected. Existing order ${EXISTING_ORDER_ID} remained intact for both Buyer and Farmer (product="${buyerOrder.productName}", qty=${buyerOrder.quantity} kg, total=₱${buyerOrder.totalAmount}, status="${buyerOrder.status}").`;
       result = 'Passed';
     } catch (error) {
       actualResult = error?.message || String(error);

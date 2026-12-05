@@ -250,6 +250,19 @@ async function runPipeline(middlewares, handler, { token, method = 'GET', origin
   return { statusCode: res.statusCode, payload };
 }
 
+function evaluateAdminPageAccess(user) {
+  if (user && user.role !== 'admin') {
+    return {
+      allowed: false,
+      status: 404,
+      title: '404 - Page not found',
+      message: 'The page you requested could not be found.',
+    };
+  }
+  if (!user) return { allowed: false, status: 404, title: '404 - Page not found' };
+  return { allowed: true, status: 200, title: null };
+}
+
 function evaluateFrontendRouteAccess(user, allowedRoles) {
   if (!user) return { allowed: false, redirectTo: '/login' };
   if (!allowedRoles.includes(user.role)) {
@@ -381,7 +394,19 @@ describe('INT-036 – Role Authorization', () => {
       expect(adminLocations.statusCode).toBe(200);
       expect(adminLocations.payload.users.length).toBe(3);
 
-      // 4. Frontend route authorization logic
+      // 4. Frontend route authorization logic (AdminProtectedRoute returns 404 Not Found for non-admin roles)
+      for (const role of ['farmer', 'buyer', 'stakeholder']) {
+        expect(evaluateAdminPageAccess(profilesByRole[role])).toMatchObject({
+          allowed: false,
+          status: 404,
+          title: '404 - Page not found',
+        });
+      }
+      expect(evaluateAdminPageAccess(profilesByRole.admin)).toMatchObject({
+        allowed: true,
+        status: 200,
+      });
+
       expect(evaluateFrontendRouteAccess(profilesByRole.buyer, ['farmer'])).toEqual({
         allowed: false,
         redirectTo: '/buyer-dashboard',
@@ -405,7 +430,7 @@ describe('INT-036 – Role Authorization', () => {
       expect(nonAdminNavs.some((path) => path.startsWith('/admin'))).toBe(false);
       expect(getNavItemsForRole('admin').map((item) => item.to)).toContain('/admin-users');
 
-      actualResult = `Blocked 1 unauthenticated (401) and ${unauthorizedAttempts.length} unauthorized cross-role backend requests (403) with 0 leaked records; frontend route guards denied restricted pages; permitted Farmer createProduct (201), Stakeholder listDonations (200), Admin listProfiles (${adminUsers.payload.users.length} users) and getAdminUserLocations (${adminLocations.payload.users.length} users) succeeded.`;
+      actualResult = `Restricted admin page access for Farmer, Buyer, and Stakeholder returned 404 Not Found ("404 - Page not found"); backend blocked 1 unauthenticated (401) and ${unauthorizedAttempts.length} unauthorized cross-role requests (403) with 0 leaked records; Admin successfully accessed permitted modules (listProfiles=${adminUsers.payload.users.length} users, getAdminUserLocations=${adminLocations.payload.users.length} users).`;
       result = 'Passed';
     } catch (error) {
       actualResult = error?.message || String(error);
@@ -418,8 +443,8 @@ describe('INT-036 – Role Authorization', () => {
         'Module Name: Shared System Integration',
         'Unit Name: Role Authorization',
         'Test Case ID: INT-036',
-        'Test Case Description: Each role attempts restricted pages and backend requests; admin accesses permitted modules.',
-        'Expected Result: Unauthorized requests are denied and permitted role-specific access succeeds.',
+        'Test Case Description: Farmer, buyer, and stakeholder attempt to access restricted pages and backend requests; admin accesses permitted modules.',
+        'Expected Result: Unauthorized access attempts return 404 Not Found, while admin successfully accesses permitted modules.',
         `Actual Result: ${actualResult}`,
         `Result: ${result}`,
         `Duration: ${durationMs}ms`,

@@ -240,7 +240,7 @@ describe('INT-026 – Recommended Product Pricing', () => {
     let result = 'Failed';
 
     try {
-      const updatedReferencePrice = 120;
+      const updatedReferencePrice = 130;
       const historicalAverage = 112;
       const costPrice = 70;
       const quantity = 10;

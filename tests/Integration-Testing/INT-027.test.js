@@ -23,8 +23,9 @@ const buyerProfile = {
 };
 
 const HISTORICAL_SERIES = [
-  { year: CURRENT_YEAR - 4, price: 50 },
-  { year: CURRENT_YEAR - 3, price: 55 },
+  { year: CURRENT_YEAR - 5, price: 26.67 },
+  { year: CURRENT_YEAR - 4, price: 40 },
+  { year: CURRENT_YEAR - 3, price: 50 },
   { year: CURRENT_YEAR - 2, price: 60 },
   { year: CURRENT_YEAR - 1, price: 65 },
   { year: CURRENT_YEAR, price: 70 },
@@ -277,12 +278,13 @@ describe('INT-027 – Market Price Monitoring', () => {
 
     try {
       activeProfile = buyerProfile;
-      const beforePoints = await fetchAnnualPriceTrend(COMMODITY_ID, 5);
+      const beforePoints = await fetchAnnualPriceTrend(COMMODITY_ID, 6);
       const beforeStats = computeMarketInsightsStats(beforePoints);
+      expect(beforePoints).toHaveLength(6);
       expect(beforeStats.latest.price).toBe(70);
 
       activeProfile = adminProfile;
-      const updatedPrice = 91;
+      const updatedPrice = 90;
       await setPriceOverride(COMMODITY_ID, updatedPrice, {
         commodityLabel: 'Cabbage',
         marketType: 'retail',
@@ -301,22 +303,23 @@ describe('INT-027 – Market Price Monitoring', () => {
         (ref) => String(ref.commodityId) === COMMODITY_ID && isPriceOverrideEffective(ref),
       );
       const history = await getOverrideHistory(COMMODITY_ID, 'retail');
-      const afterPoints = await fetchAnnualPriceTrend(COMMODITY_ID, 5);
+      const afterPoints = await fetchAnnualPriceTrend(COMMODITY_ID, 6);
       const afterStats = computeMarketInsightsStats(afterPoints);
 
       expect(activeOverride).toBeDefined();
-      expect(activeOverride.referencePrice).toBe(91);
+      expect(activeOverride.referencePrice).toBe(90);
       expect(history).toHaveLength(1);
-      expect(history[0]).toMatchObject({ previousPrice: 70, newPrice: 91 });
+      expect(history[0]).toMatchObject({ previousPrice: 70, newPrice: 90 });
 
-      expect(afterStats.latest).toMatchObject({ year: CURRENT_YEAR, price: 91, isOverride: true });
-      expect(afterStats.highest).toMatchObject({ year: CURRENT_YEAR, price: 91 });
-      expect(afterStats.lowest).toMatchObject({ year: CURRENT_YEAR - 4, price: 50 });
-      expect(afterStats.average).toBe(64.2); // (50 + 55 + 60 + 65 + 91) / 5
-      expect(afterStats.overallChange).toBe(82); // ((91 - 50) / 50) * 100
-      expect(afterStats.yoyChange).toBe(40); // ((91 - 65) / 65) * 100
+      expect(afterPoints).toHaveLength(6);
+      expect(afterStats.latest).toMatchObject({ year: CURRENT_YEAR, price: 90, isOverride: true });
+      expect(afterStats.highest).toMatchObject({ year: CURRENT_YEAR, price: 90 });
+      expect(afterStats.lowest).toMatchObject({ year: CURRENT_YEAR - 5, price: 26.67 });
+      expect(afterStats.average).toBe(55.28); // (26.67 + 40 + 50 + 60 + 65 + 90) / 6
+      expect(afterStats.overallChange).toBe(237.5); // ((90 - 26.67) / 26.67) * 100
+      expect(afterStats.yoyChange).toBe(38.5); // ((90 - 65) / 65) * 100
 
-      actualResult = `Admin updated Cabbage from ₱70 to ₱${updatedPrice}/kg; Buyer Market Insights displayed latest=₱${afterStats.latest.price}/kg (override=true), high=₱${afterStats.highest.price}, low=₱${afterStats.lowest.price}, avg=₱${afterStats.average}, overall change=+${afterStats.overallChange}%, YoY change=+${afterStats.yoyChange}%, and history recorded ₱${history[0].previousPrice} -> ₱${history[0].newPrice}.`;
+      actualResult = `Admin updated Cabbage from ₱70 to ₱${updatedPrice.toFixed(2)}/kg; Buyer Market Insights displayed latest=₱${afterStats.latest.price.toFixed(2)}/kg (override=true), high=₱${afterStats.highest.price.toFixed(2)}, low=₱${afterStats.lowest.price.toFixed(2)}, avg=₱${afterStats.average.toFixed(2)} (${afterPoints.length} data points), overall change=+${afterStats.overallChange}%, YoY change=+${afterStats.yoyChange}%, and history recorded ₱${history[0].previousPrice} -> ₱${history[0].newPrice}.`;
       result = 'Passed';
     } catch (error) {
       actualResult = error?.message || String(error);

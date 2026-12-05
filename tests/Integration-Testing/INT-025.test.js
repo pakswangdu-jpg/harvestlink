@@ -269,8 +269,14 @@ const {
 
 describe('INT-025 – Market Price Management', () => {
   beforeEach(() => {
-    db.categories = [{ id: 'cat-veg', name: 'Vegetables', sort_order: 1, is_active: true }];
-    db.units = [{ id: 'unit-kg', name: 'Kilogram', abbreviation: 'kg' }];
+    db.categories = [
+      { id: 'cat-veg', name: 'Vegetables', sort_order: 1, is_active: true },
+      { id: 'cat-fruits', name: 'Fruits', sort_order: 2, is_active: true },
+    ];
+    db.units = [
+      { id: 'unit-kg', name: 'Kilogram', abbreviation: 'kg' },
+      { id: 'unit-pcs', name: 'Piece', abbreviation: 'pcs' },
+    ];
     db.commodity_catalog = [];
     db.market_price_overrides = [];
     db.market_price_override_history = [];
@@ -290,30 +296,30 @@ describe('INT-025 – Market Price Management', () => {
     try {
       activeProfile = adminProfile;
       const createdCommodity = await createCommodity({
-        name: 'Pechay Baguio',
-        variety: 'Highland',
-        category: 'Vegetables',
-        unit: 'kg',
-        description: 'Fresh highland leafy greens',
+        name: 'Lemon',
+        variety: '',
+        category: 'Fruits',
+        unit: 'pcs',
+        description: 'Fresh local lemon',
       });
 
       expect(createdCommodity.id).toBe(COMMODITY_ID);
-      expect(createdCommodity.label).toBe('Pechay Baguio Highland');
-      expect(createdCommodity.unit).toBe('kg');
+      expect(createdCommodity.label).toBe('Lemon');
+      expect(createdCommodity.unit).toBe('pcs');
 
-      const savedOverride = await setPriceOverride(createdCommodity.id, 95, {
+      const savedOverride = await setPriceOverride(createdCommodity.id, 30, {
         commodityLabel: createdCommodity.label,
         marketType: 'retail',
         referenceYear: 2026,
-        unit: 'kg',
+        unit: 'pcs',
         source: 'admin_entered',
         effectiveDate: '2026-12-01',
         supportingReference: 'Carbon Public Market Cebu price bulletin',
-        reason: 'Initial reference market price for new highland vegetable',
+        reason: 'Initial reference market price for lemon',
       });
 
       expect(savedOverride.commodityId).toBe(createdCommodity.id);
-      expect(savedOverride.referencePrice).toBe(95);
+      expect(savedOverride.referencePrice).toBe(30);
 
       activeProfile = farmerProfile;
       const farmerCatalog = await getCatalog();
@@ -322,32 +328,32 @@ describe('INT-025 – Market Price Management', () => {
       const farmerOverride = await getPriceOverride(createdCommodity.id, 'retail');
       const trendPoints = await fetchAnnualPriceTrend(createdCommodity.id, 5);
       const recommendation = await getPriceRecommendation(createdCommodity.id, {
-        unit: 'kg',
+        unit: 'pcs',
         quantity: '10',
         sellingType: 'retail',
       });
 
       expect(catalogMatch).toBeDefined();
-      expect(catalogMatch.label).toBe('Pechay Baguio Highland');
-      expect(overrides.some((entry) => entry.commodityId === createdCommodity.id && entry.referencePrice === 95)).toBe(true);
+      expect(catalogMatch.label).toBe('Lemon');
+      expect(overrides.some((entry) => entry.commodityId === createdCommodity.id && entry.referencePrice === 30)).toBe(true);
       expect(farmerOverride).toMatchObject({
         commodityId: createdCommodity.id,
-        commodityLabel: 'Pechay Baguio Highland',
-        referencePrice: 95,
-        unit: 'kg',
+        commodityLabel: 'Lemon',
+        referencePrice: 30,
+        unit: 'pcs',
         isActive: true,
       });
       expect(trendPoints).toHaveLength(1);
       expect(trendPoints[0]).toMatchObject({
         year: 2026,
-        price: 95,
+        price: 30,
         isOverride: true,
-        unit: 'kg',
+        unit: 'pcs',
       });
       expect(recommendation.available).toBe(true);
-      expect(recommendation.commodityLabel).toBe('Pechay Baguio Highland');
-      expect(recommendation.referencePrice).toBe(95);
-      expect(recommendation.recommendedUnitPrice).toBe(95);
+      expect(recommendation.commodityLabel).toBe('Lemon');
+      expect(recommendation.referencePrice).toBe(30);
+      expect(recommendation.recommendedUnitPrice).toBe(30);
 
       actualResult = `Admin created "${createdCommodity.label}" (${createdCommodity.id}) and set retail reference price ₱${savedOverride.referencePrice}/${savedOverride.unit}; Farmer Price Monitoring returned "${farmerOverride.commodityLabel}" at ₱${farmerOverride.referencePrice}/${farmerOverride.unit} with recommendation ₱${recommendation.recommendedUnitPrice}/${recommendation.referenceUnit}.`;
       result = 'Passed';

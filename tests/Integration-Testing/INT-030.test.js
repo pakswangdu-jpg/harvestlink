@@ -5,7 +5,7 @@ const FARMER_ID = '10000000-0000-4000-8000-000000000030';
 const BUYER_ID = '20000000-0000-4000-8000-000000000030';
 const COMMODITY_ID = '28'; // Built-in Cabbage
 const CURRENT_YEAR = new Date().getFullYear();
-const LAST_VALID_PRICE = 85;
+const LAST_VALID_PRICE = 90;
 
 const adminProfile = {
   id: ADMIN_ID,
@@ -242,7 +242,7 @@ describe('INT-030 – Market Price Data Validation', () => {
       activeProfile = adminProfile;
       let validationError = null;
       try {
-        await setPriceOverride(COMMODITY_ID, -50, {
+        await setPriceOverride(COMMODITY_ID, -70, {
           commodityLabel: 'Cabbage',
           marketType: 'retail',
           referenceYear: CURRENT_YEAR,
@@ -291,7 +291,7 @@ describe('INT-030 – Market Price Data Validation', () => {
         isOverride: true,
       });
 
-      actualResult = `Negative price (-50) rejected with HTTP ${validationError.status} ("${validationError.message}"); Farmer Price Monitoring retained ₱${farmerOverride.referencePrice}/kg (recommended ₱${farmerRecommendation.recommendedUnitPrice}/kg) and Buyer Market Insights retained ₱${buyerLatest.price}/kg.`;
+      actualResult = `Negative price (-70) rejected with HTTP ${validationError.status} ("${validationError.message}"); Farmer Price Monitoring retained ₱${farmerOverride.referencePrice}/kg (recommended ₱${farmerRecommendation.recommendedUnitPrice}/kg) and Buyer Market Insights retained ₱${buyerLatest.price}/kg.`;
       result = 'Passed';
     } catch (error) {
       actualResult = error?.message || String(error);

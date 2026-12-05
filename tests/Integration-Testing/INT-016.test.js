@@ -218,13 +218,13 @@ describe('INT-016 – Surplus Donation Listing', () => {
     db.products = [{
       id: PRODUCT_ID,
       farmer_id: FARMER_ID,
-      name: 'Sweet Potatoes (Camote)',
+      name: 'Organic Highland Cabbage (Cabbage)',
       unit: 'kg',
       quantity: 30,
-      location: 'Balamban',
-      description: 'Freshly dug surplus highland camote',
-      image_url: 'https://storage.harvestlink.test/products/camote.jpg',
-      image_urls: ['https://storage.harvestlink.test/products/camote.jpg'],
+      location: 'B. Ceniza St., Mantuyong, Mandaue City',
+      description: 'Freshly harvested surplus organic highland cabbage',
+      image_url: 'https://storage.harvestlink.test/products/cabbage.jpg',
+      image_urls: ['https://storage.harvestlink.test/products/cabbage.jpg'],
       status: 'active',
     }];
     activeProfile = farmerProfile;
@@ -239,7 +239,7 @@ describe('INT-016 – Surplus Donation Listing', () => {
     try {
       activeProfile = farmerProfile;
       const expirationAt = '2027-06-30T10:00:00.000Z';
-      const published = await createDonation({ id: PRODUCT_ID }, expirationAt, 15);
+      const published = await createDonation({ id: PRODUCT_ID }, expirationAt, 20);
 
       activeProfile = stakeholderProfile;
       const availableDonations = await getAvailableDonations();
@@ -250,11 +250,11 @@ describe('INT-016 – Surplus Donation Listing', () => {
       const found = availableDonations[0];
       expect(found.id).toBe(published.id);
       expect(found.productId).toBe(PRODUCT_ID);
-      expect(found.productName).toBe('Sweet Potatoes (Camote)');
-      expect(found.quantity).toBe(15);
-      expect(found.availableQuantity).toBe(15);
+      expect(found.productName).toBe('Organic Highland Cabbage (Cabbage)');
+      expect(found.quantity).toBe(20);
+      expect(found.availableQuantity).toBe(20);
       expect(found.unit).toBe('kg');
-      expect(found.location).toBe('Balamban');
+      expect(found.location).toBe('B. Ceniza St., Mantuyong, Mandaue City');
       expect(found.farmerId).toBe(FARMER_ID);
       expect(found.farmerName).toBe('Cebu Upland Harvest Farm');
       expect(found.status).toBe('available');

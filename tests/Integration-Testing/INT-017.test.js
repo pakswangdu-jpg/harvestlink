@@ -229,14 +229,14 @@ describe('INT-017 – Donation Request', () => {
     db.donations = [{
       id: DONATION_ID,
       product_id: PRODUCT_ID,
-      product_name: 'Red Squash',
+      product_name: 'Organic Highland Cabbage (Cabbage)',
       unit: 'kg',
       quantity: 20,
       available_quantity: 20,
       claimed_quantity: 0,
-      location: 'Balamban',
-      description: 'Fresh surplus harvest squash',
-      image_url: 'https://storage.harvestlink.test/products/squash.jpg',
+      location: 'B. Ceniza St., Mantuyong, Mandaue City',
+      description: 'Freshly harvested surplus organic highland cabbage',
+      image_url: 'https://storage.harvestlink.test/products/cabbage.jpg',
       expiration_date: '2027-06-30',
       expiration_at: '2027-06-30T10:00:00.000Z',
       farmer_id: FARMER_ID,
@@ -276,6 +276,8 @@ describe('INT-017 – Donation Request', () => {
       const farmerDetail = await getDonationById(DONATION_ID);
 
       expect(farmerDonation).toBeDefined();
+      expect(farmerDonation.productName).toBe('Organic Highland Cabbage (Cabbage)');
+      expect(farmerDonation.location).toBe('B. Ceniza St., Mantuyong, Mandaue City');
       expect(farmerDonation.claims).toHaveLength(1);
       expect(farmerDetail.claims).toHaveLength(1);
       const receivedRequest = farmerDetail.claims[0];
@@ -287,7 +289,7 @@ describe('INT-017 – Donation Request', () => {
       expect(receivedRequest.status).toBe('pending');
       expect(receivedRequest.pickupStatus).toBe('requested');
 
-      actualResult = `Stakeholder "${receivedRequest.stakeholderName}" (${receivedRequest.stakeholderId}) submitted claim ${receivedRequest.id} for ${receivedRequest.quantity} kg of donation ${receivedRequest.donationId}; Farmer view shows status="${receivedRequest.status}" and pickupStatus="${receivedRequest.pickupStatus}".`;
+      actualResult = `Stakeholder "${receivedRequest.stakeholderName}" (${receivedRequest.stakeholderId}) submitted claim ${receivedRequest.id} for ${receivedRequest.quantity} kg of "${farmerDonation.productName}" (20 kg total at "${farmerDonation.location}", donation ${receivedRequest.donationId}); Farmer view shows status="${receivedRequest.status}" and pickupStatus="${receivedRequest.pickupStatus}".`;
       result = 'Passed';
     } catch (error) {
       actualResult = error?.message || String(error);
