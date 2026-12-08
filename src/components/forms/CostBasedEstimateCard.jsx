@@ -2,7 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 import Button from '../common/Button';
 import { formatCurrency } from '../../utils/formatters';
 import WholesalePriceRecommendation from './WholesalePriceRecommendation';
-import { calculateWholesalePricing } from '../../../backend/shared/pricing.js';
+import { calculateEstimatedTotal, calculateWholesalePricing } from '../../../backend/shared/pricing.js';
 
 function Row({ label, value, emphasize }) {
   return (
@@ -130,6 +130,9 @@ export default function CostBasedEstimateCard({
         {sellingPrice != null ? (
           <>
             <Row label="Estimated Selling Price" value={`${formatCurrency(sellingPrice)}/${unit}`} emphasize />
+            {calculateEstimatedTotal(sellingPrice, availableQuantity) != null ? (
+              <Row label={`Estimated Total Value (${availableQuantity} ${unit})`} value={formatCurrency(calculateEstimatedTotal(sellingPrice, availableQuantity))} />
+            ) : null}
             <Row label="Estimated Profit" value={formatCurrency(profit)} emphasize />
             <Row label="Profit Margin" value={`${margin.toFixed(1)}%`} />
             {wholesaleEnabled ? (

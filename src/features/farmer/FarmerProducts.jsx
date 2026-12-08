@@ -61,6 +61,7 @@ export default function FarmerProducts() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [duplicateProduct, setDuplicateProduct] = useState(null);
+  const [unlistedNotice, setUnlistedNotice] = useState('');
   const pendingDeletes = useRef(new Map());
   const [search, setSearch] = useState('');
   const [salesTypeFilter, setSalesTypeFilter] = useState('all');
@@ -199,10 +200,23 @@ export default function FarmerProducts() {
         const createValues = { ...values };
         delete createValues.id;
         const created = await createProduct(createValues);
-        showToast({
-          type: 'success',
-          message: created.priceReview?.status === 'pending' ? 'Product submitted for Admin price review.' : 'Product added successfully.',
-        });
+        const isUnlistedPending = created.priceReview?.reviewType === 'unlisted_product';
+        if (isUnlistedPending) {
+          setUnlistedNotice(
+            `"${created.name}" is not in the catalog yet and has been sent to an admin to verify and approve before buyers can see it.`,
+          );
+          showToast({
+            type: 'warning',
+            title: 'Sent to admin for verification',
+            message: `${created.name} will be reviewed and approved by an admin before going live.`,
+          });
+        } else {
+          setUnlistedNotice('');
+          showToast({
+            type: 'success',
+            message: created.priceReview?.status === 'pending' ? 'Product submitted for Admin price review.' : 'Product added successfully.',
+          });
+        }
 
         setEditingProduct(created);
       }
@@ -340,6 +354,25 @@ export default function FarmerProducts() {
               <p>An admin typically reviews and approves new accounts within 24 hours. You&apos;ll be able to add products once your account is verified.</p>
             </>
           )}
+        </div>
+      ) : null}
+
+      {unlistedNotice ? (
+        <div className="form-alert warning mb-4" role="status" aria-live="polite">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <strong className="form-alert-title">Product sent to admin for verification</strong>
+              <span className="form-alert-body">{unlistedNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUnlistedNotice('')}
+              className="shrink-0 rounded border-0 bg-transparent px-1.5 py-0.5 text-[12px] font-semibold text-current opacity-75 hover:opacity-100"
+              aria-label="Dismiss verification notice"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       ) : null}
 

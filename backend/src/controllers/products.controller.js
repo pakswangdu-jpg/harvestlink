@@ -1,10 +1,11 @@
 import { supabaseAdmin } from '../lib/supabaseClient.js';
 import { serializeProduct } from '../lib/serialize.js';
-import { assertPlausiblePricePerKg, buildPriceReview, resolveKgPerUnit, resubmitPriceReview, reviewDecisionHistory } from '../lib/priceReview.js';
+import { assertPlausiblePricePerKg, buildPriceReview, buildUnlistedProductReview, resolveKgPerUnit, resubmitPriceReview, reviewDecisionHistory } from '../lib/priceReview.js';
 import { getHistoricalPriceAnalysis as computeHistoricalPriceAnalysis } from '../lib/historicalPriceService.js';
 import { ApiError } from '../lib/ApiError.js';
 import { getCatalog } from '../lib/catalogRepo.js';
 import { getWholesalePricingErrors } from '../../shared/pricing.js';
+import { SUPPORTED_UNIT_VALUES } from '../../shared/units.js';
 import {
   EXPIRED_PRODUCT_ERROR_CODE,
   EXPIRED_PRODUCT_ERROR_MESSAGE,
@@ -45,7 +46,7 @@ async function deactivateForProhibitedListing(req, productId, listingName) {
   );
 }
 
-function resolveWholesalePricing(values, { price, quantity, unit, sellingType, kgPerUnit }, existing = null) {
+function resolveWholesalePricing(values, { price, quantity, unit, sellingType, kgPerUnit, hasVerifiedReference = false }, existing = null) {
   const enabled = !values.isDonation && sellingType === 'retail'
     && (values.wholesaleEnabled ?? (existing?.wholesale_price != null));
   if (!enabled) return { wholesalePrice: null, wholesaleMinQuantity: null };
@@ -60,7 +61,9 @@ function resolveWholesalePricing(values, { price, quantity, unit, sellingType, k
     wholesaleMinQuantity: existing.wholesale_min_quantity,
   });
   if (Object.keys(errors).length) throw new ApiError(Object.values(errors)[0], 400);
-  assertPlausiblePricePerKg('Wholesale price', wholesalePrice, kgPerUnit);
+  if (hasVerifiedReference) {
+    assertPlausiblePricePerKg('Wholesale price', wholesalePrice, kgPerUnit);
+  }
   return { wholesalePrice, wholesaleMinQuantity };
 }
 
@@ -88,7 +91,7 @@ async function assertValidCategoryAndUnit(values, existing) {
   const categoryUnchanged = Boolean(existing) && values.category === existing.category;
   if (!category && !categoryUnchanged) throw new ApiError('Choose a valid category.', 400);
 
-  const allowedUnitValues = catalog.units.map((unit) => unit.value);
+  const allowedUnitValues = [...new Set([...SUPPORTED_UNIT_VALUES, ...catalog.units.map((unit) => unit.value)])];
   const unitUnchanged = Boolean(existing) && values.unit === existing.unit;
   if (!allowedUnitValues.includes(values.unit) && !unitUnchanged) {
     throw new ApiError('Choose a valid unit.', 400);
@@ -360,8 +363,10 @@ export async function createProduct(req, res) {
   const marketReference = values.isDonation
     ? null
     : await getServerPriceReviewReference(values.name, values.unit, kgPerUnit);
+  const hasVerifiedReference = Boolean(marketReference && marketReference.referencePrice > 0);
+  const isUnlistedCommodity = !values.isDonation && marketReference?.commodityExists === false;
 
-  if (!values.isDonation) {
+  if (!values.isDonation && hasVerifiedReference) {
     assertPlausiblePricePerKg('Cost per unit', costPrice, kgPerUnit);
     assertPlausiblePricePerKg('Price', basePrice, kgPerUnit);
   }
@@ -384,7 +389,7 @@ export async function createProduct(req, res) {
   }
   const { wholesalePrice, wholesaleMinQuantity } = resolveWholesalePricing(values, {
     price, quantity, unit: values.unit,
-    sellingType, kgPerUnit,
+    sellingType, kgPerUnit, hasVerifiedReference,
   });
   const imageUrls = getProductImageUrls(values);
   if ((Object.hasOwn(values, 'image') || Object.hasOwn(values, 'imageUrls')) && imageUrls.length === 0) {
@@ -412,7 +417,9 @@ export async function createProduct(req, res) {
     image_url: imageUrls[0] || null,
     image_urls: imageUrls,
     status: values.isDonation ? 'inactive' : 'active',
-    price_review: buildPriceReview(marketReference, basePrice, null, kgPerUnit),
+    price_review: isUnlistedCommodity
+      ? buildUnlistedProductReview(titleCaseName(listingName), basePrice, values.unit)
+      : buildPriceReview(marketReference, basePrice, null, kgPerUnit),
     cost_price: costPrice,
     expiration_date: values.expirationDate || null,
     created_at: now,
@@ -472,7 +479,10 @@ export async function updateProduct(req, res) {
   const category = values.category ?? existing.category;
   await assertValidCategoryAndUnit({ category, unit }, existing);
 
-  const kgPerUnit = resolveKgPerUnit(unit, values.kgPerUnit ?? existing.kg_per_unit);
+  const rawKgInput = values.kgPerUnit !== undefined
+    ? values.kgPerUnit
+    : (unit === existing.unit ? existing.kg_per_unit : null);
+  const kgPerUnit = resolveKgPerUnit(unit, rawKgInput);
   const marketReference = await getServerPriceReviewReference(
     values.name ?? existing.name,
     unit,
@@ -514,8 +524,9 @@ export async function updateProduct(req, res) {
       throw new ApiError('MOQ cannot exceed the quantity available.', 400);
     }
   }
+  const hasVerifiedReference = Boolean(marketReference && marketReference.referencePrice > 0);
   const { wholesalePrice, wholesaleMinQuantity } = resolveWholesalePricing(values, {
-    price, quantity, unit, sellingType, kgPerUnit,
+    price, quantity, unit, sellingType, kgPerUnit, hasVerifiedReference,
   }, existing);
   const imageUrls = getProductImageUrls(values, existing);
   if ((values.image !== undefined || values.imageUrls !== undefined) && imageUrls.length === 0) {
@@ -525,8 +536,10 @@ export async function updateProduct(req, res) {
 
 
 
-  if (values.price !== undefined) assertPlausiblePricePerKg('Price', price, kgPerUnit);
-  if (values.costPrice !== undefined) assertPlausiblePricePerKg('Cost per unit', costPrice, kgPerUnit);
+  if (hasVerifiedReference) {
+    if (values.price !== undefined) assertPlausiblePricePerKg('Price', price, kgPerUnit);
+    if (values.costPrice !== undefined) assertPlausiblePricePerKg('Cost per unit', costPrice, kgPerUnit);
+  }
 
   let priceReview = values.marketReference !== undefined
     ? buildPriceReview(marketReference, price, existing.price_review, kgPerUnit)

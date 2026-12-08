@@ -6,6 +6,7 @@ import Button from '../common/Button';
 import { removeStorage } from '../../services/storageService';
 import { useToast } from '../../contexts/ToastContext';
 import { formatCurrency, formatQuantity } from '../../utils/formatters';
+import { calculateEstimatedTotal } from '../../../backend/shared/pricing.js';
 import {
   DUPLICATE_PRODUCT_ERROR_MESSAGE,
   DUPLICATE_PRODUCT_ERROR_TITLE,
@@ -278,6 +279,12 @@ export default function ProductDrawer({
                   <dt>Available</dt>
                   <dd>{formatQuantity(pendingValues?.quantity)} {pendingValues?.unit}</dd>
                 </div>
+                {!pendingValues?.isDonation && calculateEstimatedTotal(previewPrice, pendingValues?.quantity) != null ? (
+                  <div>
+                    <dt>Total value</dt>
+                    <dd>{formatCurrency(calculateEstimatedTotal(previewPrice, pendingValues?.quantity))}</dd>
+                  </div>
+                ) : null}
               </dl>
             </div>
             {confirmationError ? (

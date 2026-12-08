@@ -8,8 +8,6 @@ import FormField from '../common/FormField';
 import ProductPriceReviewNotice from '../products/ProductPriceReviewNotice';
 import PriceRecommendationBreakdown from './PriceRecommendationBreakdown';
 import NoMarketDataCard from './NoMarketDataCard';
-import CostBasedEstimateCard from './CostBasedEstimateCard';
-import HistoricalMarketAnalysisCard from './HistoricalMarketAnalysisCard';
 import SellingBelowCostWarning from './SellingBelowCostWarning';
 import DiscountCalculator from './DiscountCalculator';
 import NewProductDiscountField from './NewProductDiscountField';
@@ -23,9 +21,10 @@ import {
 } from '../../services/marketPriceService';
 import { getHistoricalPriceAnalysis } from '../../services/productService';
 import { uploadProductImage } from '../../services/uploadService';
-import { formatCurrency } from '../../utils/formatters';
-import { hasErrors, MAX_PLAUSIBLE_PRICE_PER_KG, validateProductForm } from '../../utils/validators';
-import { getFixedKgPerUnit } from '../../utils/unitConversion';
+import { formatCurrency, formatQuantity } from '../../utils/formatters';
+import { hasErrors, validateProductForm } from '../../utils/validators';
+import { DEFAULT_PRODUCT_UNIT, getFixedKgPerUnit } from '../../utils/unitConversion';
+import { calculateEstimatedTotal } from '../../../backend/shared/pricing.js';
 
 const PRICE_DEVIATION_THRESHOLD_PERCENT = 20;
 
@@ -346,7 +345,7 @@ function buildDefaultValues(product, currentUser) {
     category: 'Vegetables',
     grade: 'A',
     sellingType: 'retail',
-    unit: '',
+    unit: DEFAULT_PRODUCT_UNIT,
     quantity: '',
     description: '',
     image: '',
@@ -387,7 +386,7 @@ export default function ProductForm({
   product, currentUser, onSubmit, onCancel, formId, hideActions = false, onSubmittingChange,
   onApplyDiscount, onRemoveDiscount, draftStorageKey = null,
 }) {
-  const { getCategoryOptions, getUnitOptions, commodities } = useCatalog();
+  const { getCategoryOptions, getUnitOptions, getUnitOptionGroups, commodities } = useCatalog();
   const { showToast } = useToast();
   const [values, setValues] = useState(() => {
     const defaults = buildDefaultValues(product, currentUser);
@@ -442,6 +441,10 @@ export default function ProductForm({
   const isWholesale = values.sellingType === 'wholesale';
   const categoryOptions = getCategoryOptions(values.category);
   const availableUnits = getUnitOptions(values.unit);
+  const unitOptionGroups = getUnitOptionGroups(values.unit);
+  const totalProductValue = !values.isDonation
+    ? calculateEstimatedTotal(values.price, values.quantity)
+    : null;
 
   const matchedCommodity = useMemo(
     () => matchCommodity(values.name, commodities),
@@ -626,13 +629,6 @@ export default function ProductForm({
 
 
 
-  const costPerKg = hasKgConversion && costNum > 0 ? costNum / kgPerUnitValue : null;
-  const isCostImplausible = costPerKg != null && costPerKg > MAX_PLAUSIBLE_PRICE_PER_KG;
-
-
-
-
-
   const wantsHistoricalLookup = !values.isDonation && hasTypedName && Boolean(values.unit);
   const historicalKey = wantsHistoricalLookup
     ? `${values.name.trim().toLowerCase()}::${values.unit}::${values.costPrice || ''}::${values.quantity || ''}`
@@ -655,16 +651,6 @@ export default function ProductForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historicalKey]);
 
-
-
-  const isLoadingHistorical = historicalKey != null && historicalResult.key !== historicalKey;
-  const historicalAnalysis = !isLoadingHistorical && historicalResult.data?.matched ? historicalResult.data : null;
-
-
-
-
-
-
   const breakEvenCostNum = recommendedPrice?.breakEvenCost ?? (costNum > 0 ? costNum : null);
   const moqExceedsStockInline = isWholesale
     && Number(values.moq) > 0
@@ -672,7 +658,6 @@ export default function ProductForm({
     && Number(values.moq) > Number(values.quantity);
 
   const isReferenceRecommendationLoss = Boolean(marketReference) && Boolean(recommendedPrice) && breakEvenCostNum != null && recommendedPrice.price < breakEvenCostNum;
-  const isHistoricalRecommendationLoss = Boolean(historicalAnalysis) && costNum > 0 && historicalAnalysis.recommendedPrice < costNum;
 
   const updateField = (field, value) => {
     setValues((previous) => ({
@@ -727,7 +712,7 @@ export default function ProductForm({
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submittingRef.current) return;
-    const nextErrors = validateProductForm(values, availableUnits, product);
+    const nextErrors = validateProductForm({ ...values, marketReference }, availableUnits, product);
     if (nextErrors.wholesalePrice && !nextErrors.price && product?.wholesalePrice != null) {
       nextErrors.price = `This listing has an existing bulk price of ${formatCurrency(product.wholesalePrice)} for ${product.wholesaleMinQuantity}+ ${product.unit}. Retail price must remain above the saved bulk price.`;
       delete nextErrors.wholesalePrice;
@@ -790,6 +775,15 @@ export default function ProductForm({
             </datalist>
           </FormField>
         </div>
+
+        {!values.isDonation && hasTypedName && !matchedCommodity ? (
+          <div className="form-alert warning" role="status" aria-live="polite">
+            <strong className="form-alert-title">Unlisted product — admin verification required</strong>
+            <span className="form-alert-body">
+              &ldquo;{values.name.trim()}&rdquo; is not in the HarvestLink catalog yet. Submitting this product will send it to an admin to verify and approve before buyers can see it.
+            </span>
+          </div>
+        ) : null}
 
         <FormField label="Grade" name="grade" error={errors.grade}>
           <div id="grade" tabIndex={-1} className="segmented-control" role="radiogroup" aria-label="Product grade">
@@ -916,8 +910,15 @@ export default function ProductForm({
           </FormField>
           <FormField label="Unit" name="unit" error={errors.unit}>
             <select id="unit" value={values.unit} onChange={handleUnitChange}>
-              <option value="">Select a unit</option>
-              {availableUnits.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+              {unitOptionGroups.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.units.map((unitOption) => (
+                    <option key={unitOption.value} value={unitOption.value}>
+                      {unitOption.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
             </select>
           </FormField>
           <FormField label="Quantity available" name="quantity" error={errors.quantity}>
@@ -925,6 +926,12 @@ export default function ProductForm({
             <input id="quantity" type="number" min="0.01" step="any" value={values.quantity} onChange={(event) => updateField('quantity', event.target.value)} placeholder="100" />
           </FormField>
         </div>
+
+        {!values.isDonation && totalProductValue != null ? (
+          <div className="form-helper" role="status" aria-live="polite">
+            Total product value: <strong>{formatCurrency(totalProductValue)}</strong> ({formatCurrency(Number(values.price))}/{values.unit} × {formatQuantity(values.quantity)} {values.unit})
+          </div>
+        ) : null}
 
         {!product && !values.isDonation ? (
           <FormField
@@ -998,12 +1005,12 @@ export default function ProductForm({
 
         {values.isDonation ? <p className="form-helper">The donation becomes unavailable automatically when this expiration time is reached.</p> : null}
 
-        {!values.isDonation && needsManualConversion ? (
+        {!values.isDonation && needsManualConversion && matchedCommodity && marketReference?.referenceUnit === 'kg' ? (
           <FormField
-            label={`Weight of one ${values.unit} (kg)`}
+            label={`Weight of one ${values.unit} in kg (optional)`}
             name="kgPerUnit"
             error={errors.kgPerUnit}
-            helper="PSA market prices are per kg — this converts them to a fair price for your unit. Depends on what you're selling, so we never guess it for you."
+            helper={`Optional — only needed if you want to compare your ${values.unit} price against the per-kg market reference. Total product value is always calculated as price × quantity.`}
           >
             <input
               id="kgPerUnit"
@@ -1027,9 +1034,9 @@ export default function ProductForm({
 
                                       }
         {!values.isDonation && hasTypedName ? (
-          isLoadingReference || isLoadingHistorical ? (
+          isLoadingReference ? (
             <div className="price-analysis-card">
-              <p className="price-analysis-card-title">Checking market data…</p>
+              <p className="price-analysis-card-title">Checking market reference…</p>
             </div>
           ) : isReferenceRecommendationLoss ? (
             <SellingBelowCostWarning
@@ -1041,35 +1048,24 @@ export default function ProductForm({
               recommendedPrice={recommendedPrice}
               currentPrice={values.price}
             />
-          ) : marketReference || (isWholesale && recommendedPrice) ? (
+          ) : marketReference ? (
             <div className={`price-analysis-card${isOverThreshold ? ' warning' : ''}`}>
-              {marketReference ? (
-                <>
-                  <p className="price-analysis-card-title">
-                    <span>
-                      {marketReference.source === 'psa'
-                        ? 'PSA farmgate reference'
-                        : isWholesale
-                          ? 'Effective wholesale reference'
-                          : 'Effective retail reference'}: {formatCurrency(marketReference.referencePrice)}/{marketReference.referenceUnit}
-                    </span>
-                    {marketReference.source === 'admin_entered' ? <span className="badge badge-verified price-hint-badge">Admin-entered</span> : null}
-                    {marketReference.source === 'verified_local_market' ? <span className="badge badge-verified price-hint-badge">Verified local survey</span> : null}
-                  </p>
-                  <p className="price-analysis-card-desc">
-                    {marketReference.commodityLabel}
-                    {marketReference.source === 'psa' ? `, Central Visayas (${marketReference.referenceYear})` : ` · Effective ${marketReference.effectiveDate}`}
-                    {marketReference.supportingReference ? ` · ${marketReference.supportingReference}` : ''}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="price-analysis-card-title">Cost-Based Wholesale Price Estimate</p>
-                  <p className="price-analysis-card-desc">
-                    No verified wholesale reference price is available for {matchedCommodity?.label || values.name}. This estimate is calculated from your production cost, handling cost per order, MOQ, and target profit margin (retail reference prices are never substituted).
-                  </p>
-                </>
-              )}
+              <p className="price-analysis-card-title">
+                <span>
+                  {marketReference.source === 'psa'
+                    ? 'PSA farmgate reference'
+                    : isWholesale
+                      ? 'Effective wholesale reference'
+                      : 'Effective retail reference'}: {formatCurrency(marketReference.referencePrice)}/{marketReference.referenceUnit}
+                </span>
+                {marketReference.source === 'admin_entered' ? <span className="badge badge-verified price-hint-badge">Admin-entered</span> : null}
+                {marketReference.source === 'verified_local_market' ? <span className="badge badge-verified price-hint-badge">Verified local survey</span> : null}
+              </p>
+              <p className="price-analysis-card-desc">
+                {marketReference.commodityLabel}
+                {marketReference.source === 'psa' ? `, Central Visayas (${marketReference.referenceYear})` : ` · Effective ${marketReference.effectiveDate}`}
+                {marketReference.supportingReference ? ` · ${marketReference.supportingReference}` : ''}
+              </p>
               {recommendedPrice ? (
                 <PriceRecommendationBreakdown
                   unit={values.unit}
@@ -1095,7 +1091,7 @@ export default function ProductForm({
                   onUsePrice={(price) => updateField('price', String(price))}
                 />
               ) : (
-                <p className="price-analysis-prompt">A recommendation is unavailable for {values.unit || 'this unit'}. Choose the registered commodity unit or enter a manual conversion where applicable.</p>
+                <p className="price-analysis-prompt">No compatible unit conversion is available for {values.unit || 'this unit'}. Your submitted price will be preserved and subject to normal Admin/DTI review.</p>
               )}
               {isOverThreshold ? (
                 <p className="price-analysis-warning-note">
@@ -1103,59 +1099,8 @@ export default function ProductForm({
                 </p>
               ) : null}
             </div>
-          ) : matchedCommodity ? (
-            <div className="price-analysis-card">
-              <p className="price-analysis-card-title">
-                {isWholesale ? 'Wholesale reference price unavailable' : 'Reference price unavailable'}
-              </p>
-              <p className="price-analysis-card-desc">
-                {marketResult.error
-                  ? `Could not load current pricing data: ${marketResult.error}`
-                  : marketResult.unavailableMessage
-                    || (isWholesale
-                      ? 'No active wholesale reference price is available for this commodity. Enter your production cost, MOQ, and target profit margin to calculate a cost-based wholesale estimate, or enter your own wholesale selling price.'
-                      : 'There is no active admin reference or PSA price for this commodity. You can still enter your own selling price.')}
-              </p>
-            </div>
-          ) : isHistoricalRecommendationLoss ? (
-            <SellingBelowCostWarning
-              costPrice={costNum}
-              unit={values.unit}
-              marketPriceLabel="Historical Average Price"
-              marketPriceValue={historicalAnalysis.averagePrice}
-              marketPriceUnit={values.unit}
-              recommendedPrice={{ price: historicalAnalysis.recommendedPrice }}
-              currentPrice={values.price}
-            />
-          ) : historicalAnalysis ? (
-            <HistoricalMarketAnalysisCard
-              sellingType={values.sellingType}
-              analysis={historicalAnalysis}
-              unit={values.unit}
-              onUsePrice={(price) => updateField('price', String(price))}
-              wholesaleEnabled={false}
-              costPrice={values.costPrice}
-              availableQuantity={values.quantity}
-            />
-          ) : costNum > 0 ? (
-            <CostBasedEstimateCard
-              costPrice={costNum}
-              unit={values.unit}
-              markupPercent={values.markupPercent}
-              onMarkupChange={(value) => updateField('markupPercent', value)}
-              isImplausible={isCostImplausible}
-              costPerKg={costPerKg}
-              wholesaleEnabled={false}
-              availableQuantity={values.quantity}
-              sellingType={values.sellingType}
-              moq={values.moq}
-              handlingCostPerOrder={values.handlingCostPerOrder}
-              targetProfitMargin={values.targetProfitMargin}
-              currentPrice={values.price}
-              onUsePrice={(price) => updateField('price', String(price))}
-            />
           ) : (
-            <NoMarketDataCard />
+            <NoMarketDataCard reason={marketResult.unavailableReason} />
           )
         ) : null}
 

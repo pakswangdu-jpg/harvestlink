@@ -173,11 +173,10 @@ export function validateProductForm(values, availableUnits, existing = null) {
   }
   if (!required(values.unit)) errors.unit = 'Choose a unit.';
   else if (Array.isArray(availableUnits) && !availableUnits.includes(values.unit)) errors.unit = 'Choose a unit valid for this product.';
-  else if (!values.isDonation && !hasFixedConversion(values.unit)) {
-    if (!required(values.kgPerUnit)) errors.kgPerUnit = `Enter how many kg 1 ${values.unit} is.`;
-    else if (toPositiveNumber(values.kgPerUnit) === null) errors.kgPerUnit = `Weight per ${values.unit} must be greater than 0.`;
+  else if (!values.isDonation && !hasFixedConversion(values.unit) && required(values.kgPerUnit)) {
+    if (toPositiveNumber(values.kgPerUnit) === null) errors.kgPerUnit = `Weight per ${values.unit} must be greater than 0.`;
   }
-  if (!values.isDonation && !errors.unit && !errors.kgPerUnit) {
+  if (!values.isDonation && !errors.unit && !errors.kgPerUnit && values.marketReference?.referencePrice) {
     const kgPerUnit = resolvableKgPerUnit(values.unit, values.kgPerUnit);
     if (!errors.costPrice) {
       const costMessage = implausiblePerKgMessage('Your cost', values.costPrice, kgPerUnit);

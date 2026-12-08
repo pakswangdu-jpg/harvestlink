@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useAuth } from '../features/auth/AuthContext';
 import { getCatalog } from '../services/catalogService';
 import { supabase } from '../lib/supabaseClient';
+import { SUPPORTED_UNIT_VALUES, buildUnitOptionGroups } from '../utils/unitConversion';
 
 const CatalogContext = createContext(null);
 
@@ -95,9 +96,13 @@ export function CatalogProvider({ children }) {
 
 
       getUnitOptions(currentValue) {
-        const values = units.map((unit) => unit.value);
-        if (!currentValue || values.includes(currentValue)) return values;
-        return [...values, currentValue];
+        const trimmed = String(currentValue || '').trim();
+        if (!trimmed || SUPPORTED_UNIT_VALUES.includes(trimmed)) return SUPPORTED_UNIT_VALUES;
+        return [...SUPPORTED_UNIT_VALUES, trimmed];
+      },
+
+      getUnitOptionGroups(currentValue) {
+        return buildUnitOptionGroups(currentValue);
       },
     };
   }, [categories, units, commodities, loading, error, refresh]);

@@ -110,7 +110,7 @@ const SECTIONS = [
         </p>
         <h3>What these tools do</h3>
         <ul>
-          <li><strong>Price recommendations</strong> are computed from published reference data (such as PSA/DTI commodity prices), your own listing details, and market trend signals, to suggest a price range for a product.</li>
+          <li><strong>Price recommendations</strong> are computed only when verified reference data (such as PSA/DTI commodity prices) exists in a compatible unit. Rule-based calculations are bounded between <strong>-15% and +20%</strong> of the verified reference (with market-trend adjustments capped at <strong>±12.5%</strong>, aligned with our 20% fair-pricing review threshold), and AI is used only to explain those calculated values — never to invent prices when verified market data is unavailable.</li>
           <li><strong>Demand forecasts</strong> estimate likely buyer demand and the best time to sell or harvest a crop, based on historical order activity and seasonal patterns.</li>
           <li><strong>Chat translation</strong> automatically translates messages between languages so that farmers, buyers, and partner organizations who speak different languages can communicate.</li>
         </ul>

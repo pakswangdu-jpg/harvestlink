@@ -77,7 +77,7 @@ export default function PendingReviews({ reviews, commodities, onNotice, onError
       { key: 'name', label: 'Product' }, { key: 'farmerName', label: 'Farmer' },
       { key: 'price', label: 'Submitted price', render: (row) => formatCurrency(row.price) },
       { key: 'unit', label: 'Unit' },
-      { key: 'reference', label: 'Reference / kg', render: (row) => { const info = priceReviewComparison(row, commodities); return <>{info.referencePrice > 0 ? formatCurrency(info.referencePrice) : 'Unavailable'}<small>{info.referenceSource}{info.referenceYear ? ` (${info.referenceYear})` : ''}</small></>; } },
+      { key: 'reference', label: 'Reference / kg', render: (row) => { const info = priceReviewComparison(row, commodities); return <>{info.referencePrice > 0 ? formatCurrency(info.referencePrice) : 'No verified reference'}<small>{info.hasVerifiedReference ? `${info.referenceSource}${info.referenceYear ? ` (${info.referenceYear})` : ''}` : 'Manual Admin/DTI review'}</small></>; } },
       { key: 'difference', label: 'Difference', render: (row) => { const info = priceReviewComparison(row, commodities); return <>{info.deviationPct == null ? '--' : `${info.deviationPct > 0 ? '+' : ''}${info.deviationPct}%`}{info.possibleOverpricing ? <small className="pm-price-warning">Possible overpricing</small> : null}</>; } },
       { key: 'quantity', label: 'Stock', render: (row) => `${row.quantity} ${row.unit}` },
       { key: 'submitted', label: 'Submitted', render: (row) => formatDate(row.priceReview.submittedAt || row.priceReview.createdAt || row.createdAt) },
@@ -98,7 +98,7 @@ export default function PendingReviews({ reviews, commodities, onNotice, onError
             </div>
             <dl>
               <div><dt>Submitted price</dt><dd>{formatCurrency(row.price)}/{row.unit}</dd></div>
-              <div><dt>Market reference</dt><dd>{rowComparison.referencePrice > 0 ? `${formatCurrency(rowComparison.referencePrice)}/kg` : 'Data unavailable'}</dd></div>
+              <div><dt>Market reference</dt><dd>{rowComparison.referencePrice > 0 ? `${formatCurrency(rowComparison.referencePrice)}/kg` : 'No verified reference'}</dd></div>
               <div><dt>Difference</dt><dd>{rowComparison.deviationPct == null ? 'Data unavailable' : `${rowComparison.deviationPct > 0 ? '+' : ''}${rowComparison.deviationPct}%`}</dd></div>
               <div><dt>Stock</dt><dd>{row.quantity} {row.unit}</dd></div>
             </dl>
@@ -120,16 +120,17 @@ export default function PendingReviews({ reviews, commodities, onNotice, onError
         <section className="pm-review-group" aria-labelledby="pm-review-submission-heading">
           <h4 id="pm-review-submission-heading">Farmer submission</h4>
           <dl className="pm-review-comparison">
-            <div><dt>Retail price</dt><dd>{formatCurrency(selected.price)}/{selected.unit}</dd></div>
-            <div><dt>Previous approved price</dt><dd>{priorApproval ? `${formatCurrency(priorApproval.approvedPrice)}/${priorApproval.reviewUnit || selected.unit}` : 'Data unavailable'}</dd></div>
+            <div><dt>Submitted price</dt><dd>{formatCurrency(selected.price)}/{selected.unit}</dd></div>
+            <div><dt>Selling unit</dt><dd>{selected.unit}</dd></div>
+            <div><dt>Previous approved price</dt><dd>{priorApproval ? `${formatCurrency(priorApproval.approvedPrice)}/${priorApproval.reviewUnit || selected.unit}` : 'None'}</dd></div>
             <div><dt>Submitted</dt><dd>{formatDate(selected.priceReview.submittedAt || selected.priceReview.createdAt || selected.createdAt)}</dd></div>
-            {selected.unit !== 'kg' ? <div><dt>Equivalent per kg</dt><dd>{comparison.pricePerKg != null ? `${formatCurrency(comparison.pricePerKg)}/kg` : 'Data unavailable'}</dd></div> : null}
+            {selected.unit !== 'kg' && comparison.hasVerifiedReference && comparison.pricePerKg != null ? <div><dt>Equivalent per kg</dt><dd>{formatCurrency(comparison.pricePerKg)}/kg</dd></div> : null}
           </dl>
         </section>
         <section className="pm-review-group" aria-labelledby="pm-review-market-heading">
           <h4 id="pm-review-market-heading">Market reference</h4>
           <dl className="pm-review-comparison">
-            <div><dt>{comparison.referenceSource}</dt><dd>{comparison.referencePrice > 0 ? `${formatCurrency(comparison.referencePrice)}/kg` : 'Data unavailable'}</dd></div>
+            <div><dt>{comparison.referenceSource}</dt><dd>{comparison.referencePrice > 0 ? `${formatCurrency(comparison.referencePrice)}/kg` : 'No verified reference available'}</dd></div>
             {comparison.referenceSource === 'Admin reference' && comparison.psaPrice != null ? <div><dt>PSA reference</dt><dd>{formatCurrency(comparison.psaPrice)}/kg</dd></div> : null}
             <div><dt>Difference from reference</dt><dd>{comparison.deviationPct == null ? 'Data unavailable' : `${comparison.deviationPct > 0 ? '+' : ''}${comparison.deviationPct}%`}</dd></div>
             <div><dt>Demand</dt><dd>{forecastLoading ? 'Loading…' : forecast.data?.forecastDemand || 'Data unavailable'}</dd></div>

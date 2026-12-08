@@ -24,7 +24,7 @@ export function resolveKgPerUnit(unit, kgPerUnitInput) {
   const fixed = getFixedKgPerUnit(unit);
   if (fixed != null) return fixed;
   const parsed = Number(kgPerUnitInput);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
 
@@ -47,12 +47,13 @@ export function assertPlausiblePricePerKg(label, amountPerSellingUnit, kgPerUnit
 
 
 
-export function buildPriceReview(marketReference, price, previousReview, kgPerUnit = 1) {
+export function buildPriceReview(marketReference, price, previousReview, kgPerUnit = null) {
   if (!marketReference || !marketReference.referencePrice) return null;
+  if (!Number.isFinite(Number(kgPerUnit)) || Number(kgPerUnit) <= 0) return null;
 
   const farmerPrice = Number(price);
   const referencePrice = Number(marketReference.referencePrice);
-  const pricePerKg = farmerPrice / (kgPerUnit || 1);
+  const pricePerKg = farmerPrice / Number(kgPerUnit);
   const deviationPct = Number((((pricePerKg - referencePrice) / referencePrice) * 100).toFixed(1));
 
   if (deviationPct <= PRICE_DEVIATION_THRESHOLD_PERCENT) return null;
@@ -82,6 +83,26 @@ export function buildPriceReview(marketReference, price, previousReview, kgPerUn
   };
 }
 
+export function buildUnlistedProductReview(productName, price, unit = 'kg') {
+  const label = String(productName || '').trim() || 'Unlisted product';
+  const now = new Date().toISOString();
+  return {
+    commodityLabel: label,
+    referencePrice: null,
+    referenceYear: null,
+    farmerPrice: Number(price),
+    deviationPct: null,
+    status: 'pending',
+    reviewType: 'unlisted_product',
+    reviewUnit: unit || 'kg',
+    reason: `No verified market-price reference is currently available for "${label}". Submitted price (₱${Number(price).toFixed(2)}/${unit || 'unit'}) is subject to normal Admin/DTI review.`,
+    createdAt: now,
+    submittedAt: now,
+    decidedAt: null,
+    referenceSource: 'unlisted',
+  };
+}
+
 export function reviewDecisionHistory(review) {
   const history = [...(review.previousDecisions || [])];
   if (review.decidedAt) {
@@ -106,7 +127,9 @@ export function resubmitPriceReview(reference, price, previousReview, kgPerUnit,
     farmerPrice: Number(price), referencePrice,
     referenceYear: reference?.referenceYear ?? baseline.referenceYear,
     referenceSource: reference ? reference.referenceSource || (reference.isOverride ? 'admin' : 'psa') : baseline.referenceSource,
-    deviationPct: referencePrice > 0 ? Number((((Number(price) / kgPerUnit - referencePrice) / referencePrice) * 100).toFixed(1)) : null,
+    deviationPct: referencePrice > 0 && Number.isFinite(Number(kgPerUnit)) && Number(kgPerUnit) > 0
+      ? Number((((Number(price) / Number(kgPerUnit) - referencePrice) / referencePrice) * 100).toFixed(1))
+      : null,
     status: 'pending', reviewUnit: unit,
     maxAllowedPrice: previousReview.reviewUnit && previousReview.reviewUnit !== unit ? null : previousReview.maxAllowedPrice,
     createdAt: now, submittedAt: now, decidedAt: null, decidedBy: null, approvedPrice: null,

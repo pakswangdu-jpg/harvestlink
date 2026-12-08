@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '../lib/supabaseClient.js';
 import { ApiError } from '../lib/ApiError.js';
 import { getCatalog, invalidateCatalogCache } from '../lib/catalogRepo.js';
-import { getFixedKgPerUnit } from '../lib/unitConversion.js';
+import { getUnitPriceConversionFactor, resolveCanonicalUnit, SUPPORTED_UNIT_VALUES } from '../lib/unitConversion.js';
 import { findCommodityById, resolveEffectiveReference } from '../lib/effectiveMarketPrice.js';
 import { generateProductPriceInsight } from '../lib/geminiService.js';
 import {
@@ -106,17 +106,9 @@ function toPriceCents(value, label) {
 }
 
 function priceForUnit(reference, unit, kgPerUnit) {
-  if (normalizeUnit(reference.unit) === normalizeUnit(unit)) return Math.round(reference.price * 100) / 100;
-  const referenceKg = getFixedKgPerUnit(reference.unit);
-  const requestedKg = getFixedKgPerUnit(unit);
-  if (referenceKg != null && requestedKg != null) {
-    return Math.round((reference.price * requestedKg / referenceKg) * 100) / 100;
-  }
-  if (normalizeUnit(reference.unit) !== 'kg') return null;
-
-  const conversion = requestedKg ?? Number(kgPerUnit);
-  if (!Number.isFinite(conversion) || conversion <= 0 || conversion > 100000) return null;
-  return Math.round(reference.price * conversion * 100) / 100;
+  const factor = getUnitPriceConversionFactor(reference.unit, unit, kgPerUnit);
+  if (factor == null) return null;
+  return Math.round(reference.price * factor * 100) / 100;
 }
 
 function quantityInMilliUnits(value) {
@@ -366,10 +358,14 @@ export async function setOverride(req, res) {
   }
   if (!unit || unit.length > 30) throw new ApiError('Choose a valid price unit.', 400);
   const { units } = await getCatalog({ includeInactive: true });
+  const requestedCanonical = resolveCanonicalUnit(unit);
   const matchingUnit = units.find((entry) => normalizeUnit(entry.value) === normalizeUnit(unit));
-  const isNewCustomUnit = !matchingUnit;
+  const aliasMatch = !matchingUnit && requestedCanonical
+    ? units.find((entry) => resolveCanonicalUnit(entry.value) === requestedCanonical)
+    : null;
+  const isNewCustomUnit = !matchingUnit && !aliasMatch;
   if (matchingUnit) unit = matchingUnit.value;
-  else if (req.body.customUnit !== true || !/[\p{L}\p{N}]/u.test(unit)) {
+  else if (!aliasMatch && (req.body.customUnit !== true || !/[\p{L}\p{N}]/u.test(unit))) {
     throw new ApiError('Choose a valid price unit.', 400);
   }
   if (!ADMIN_PRICE_SOURCES.has(source)) throw new ApiError('Choose a valid reference price source.', 400);
@@ -448,7 +444,12 @@ export async function getRecommendation(req, res) {
   if (!requestedUnit || requestedUnit.length > 30) throw new ApiError('Choose a valid product unit.', 400);
   if (milliQuantity == null) throw new ApiError('Quantity must be a non-negative number with up to 3 decimal places.', 400);
   const { units } = await getCatalog();
-  if (!units.some((entry) => normalizeUnit(entry.value) === normalizeUnit(requestedUnit))) {
+  const validUnits = [...new Set([...SUPPORTED_UNIT_VALUES, ...units.map((entry) => entry.value)])];
+  const requestedCanonical = resolveCanonicalUnit(requestedUnit);
+  if (!validUnits.some((entry) => (
+    normalizeUnit(entry) === normalizeUnit(requestedUnit)
+    || (requestedCanonical && resolveCanonicalUnit(entry) === requestedCanonical)
+  ))) {
     throw new ApiError('Choose a valid product unit.', 400);
   }
   res.setHeader('Cache-Control', 'no-store');
@@ -684,9 +685,13 @@ export async function getRecommendation(req, res) {
       commodityLabel: commodity.label,
       salesType: 'retail',
       available: false,
+      reason: 'no_verified_reference',
+      message: 'No verified market-price reference is currently available for this product. Your submitted price will be subject to the normal Admin/DTI review process.',
       referencePrice: null,
       recommendedUnitPrice: null,
       estimatedTotal: null,
+      aiSummary: null,
+      aiRecommendation: null,
     });
     return;
   }
@@ -699,6 +704,7 @@ export async function getRecommendation(req, res) {
       salesType: 'retail',
       available: false,
       reason: 'unit_mismatch',
+      message: `No compatible market-price conversion exists between ${reference.unit} and ${requestedUnit}. Your submitted price will be preserved and subject to normal Admin/DTI review.`,
       referencePrice: reference.price,
       referenceUnit: reference.unit,
       referenceMarketType: reference.marketType || 'retail',
@@ -706,6 +712,8 @@ export async function getRecommendation(req, res) {
       effectiveDate: reference.effectiveDate,
       recommendedUnitPrice: null,
       estimatedTotal: null,
+      aiSummary: null,
+      aiRecommendation: null,
     });
     return;
   }

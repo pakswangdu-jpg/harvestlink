@@ -27,12 +27,15 @@ const PRICE_DEVIATION_THRESHOLD_PERCENT = 20;
 
 
 
-function buildPriceReview(marketReference, price, previousReview, kgPerUnit = 1) {
+import { getFixedKgPerUnit } from '../../utils/unitConversion';
+
+function buildPriceReview(marketReference, price, previousReview, kgPerUnit = null) {
   if (!marketReference || !marketReference.referencePrice) return null;
+  if (!Number.isFinite(Number(kgPerUnit)) || Number(kgPerUnit) <= 0) return null;
 
   const farmerPrice = Number(price);
   const referencePrice = Number(marketReference.referencePrice);
-  const pricePerKg = farmerPrice / (kgPerUnit || 1);
+  const pricePerKg = farmerPrice / Number(kgPerUnit);
   const deviationPct = Number((((pricePerKg - referencePrice) / referencePrice) * 100).toFixed(1));
 
   if (deviationPct <= PRICE_DEVIATION_THRESHOLD_PERCENT) return null;
@@ -87,9 +90,10 @@ export function getProductsByFarmer(farmerId) {
 
 
 function resolveKgPerUnit(values) {
-  if (values.unit === 'kg') return 1;
+  const fixed = getFixedKgPerUnit(values.unit);
+  if (fixed != null) return fixed;
   const parsed = Number(values.kgPerUnit);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
 export function createProduct(values, farmer) {

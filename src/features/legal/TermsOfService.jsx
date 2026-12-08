@@ -124,10 +124,12 @@ const SECTIONS = [
           <li>You will keep listed quantities reasonably up to date and will honor confirmed orders in good faith.</li>
           <li>Any cost price you record is for your own profit-tracking purposes and is never shown to buyers.</li>
         </ul>
-        <p>
-          Farmer accounts may be subject to DTI-related fair-pricing review for certain listings. A listing under
-          review is not shown in the public marketplace until the review is resolved.
-        </p>
+        <h3>Fair-Pricing &amp; Admin/DTI Review Policy (20% Threshold)</h3>
+        <ul>
+          <li><strong>Verified market references (+20% review threshold):</strong> When a product matches a verified PSA Central Visayas or Admin/DTI reference price in a compatible unit, any listing priced more than <strong>20% above</strong> that verified reference is flagged for Admin/DTI fair-pricing review rather than rejected automatically. The listing remains hidden from the public marketplace until an Admin approves the price or the Farmer adjusts it.</li>
+          <li><strong>Recommended price guardrails:</strong> Optional price recommendations are calculated only from verified market references and are bounded between <strong>-15% and +20%</strong> of the reference price (with annual market-trend adjustments capped at <strong>±12.5%</strong>) so recommended prices stay within the 20% fair-pricing ceiling.</li>
+          <li><strong>Products without a verified reference:</strong> For newly added crops, dried herbs, or specialty products not yet in the verified reference catalog, HarvestLink does not invent or assume a market price. The Farmer&apos;s submitted price and selling unit are preserved and routed through the standard Admin/DTI verification and approval process before appearing in the marketplace.</li>
+        </ul>
         <p>
           Listings containing explicit marijuana, marihuana, or cannabis terms in their name or description are
           automatically blocked. The farmer account is immediately deactivated, and its product listings are

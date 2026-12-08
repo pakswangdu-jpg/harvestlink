@@ -94,7 +94,7 @@ export async function resolveEffectiveReference(commodityId, { marketType = 'ret
   };
 }
 
-async function findProductCommodity(name) {
+export async function findProductCommodity(name) {
   const productName = normalize(name);
   if (!productName) return null;
 
@@ -115,7 +115,7 @@ async function findProductCommodity(name) {
 
 export async function getServerPriceReviewReference(name, unit, kgPerUnit, { sellingType = 'retail' } = {}) {
   const commodityId = await findProductCommodity(name);
-  if (!commodityId) return null;
+  if (!commodityId) return { commodityExists: false, referencePrice: null };
   const { commodity, reference } = await resolveEffectiveReference(commodityId, {
     marketType: sellingType === 'wholesale' ? 'wholesale' : 'retail',
   });
@@ -134,6 +134,7 @@ export async function getServerPriceReviewReference(name, unit, kgPerUnit, { sel
     }
   }
   return {
+    commodityExists: true,
     commodityId: commodity.id,
     commodityLabel: commodity.label,
     referencePrice: Math.round(referencePrice * 100) / 100,
