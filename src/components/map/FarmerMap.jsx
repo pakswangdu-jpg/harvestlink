@@ -4,6 +4,7 @@ import { DARK_MAP_STYLE, loadGoogleMaps } from '../../lib/googleMapsLoader';
 import { useMapCoordinates } from '../../hooks/useMapCoordinates';
 import { useTheme } from '../../contexts/ThemeContext';
 import { buildMapPopup, buildPresenceMarkup, buildRoleMapPopup } from './mapPopupMarkup';
+import { getMunicipalityZipCode } from '../../../backend/shared/municipality';
 
 import { buildViewerIcon, buildViewerPopup } from './userLocationMarker';
 import { validateCoordinates, nearbyMapPoints } from '../../utils/geo';
@@ -302,6 +303,8 @@ export default function FarmerMap({
         .map((donation) => `${donation.productName} — ${donation.quantity} ${donation.unit}`)
         .join('<br/>');
       const precisionLabel = [PRECISION_LABELS[coords.precision] || PRECISION_LABELS.fallback, farmer.distanceLabel ? `Approx. ${farmer.distanceLabel}` : ''].filter(Boolean).join(' / ');
+      const donationZipCode = String(farmer.zipCode || '').trim()
+        || getMunicipalityZipCode(farmer.municipality, farmer.address);
       const popupHtml = buildMapPopup({
         name: displayName,
         person: farmer.name,
@@ -311,6 +314,7 @@ export default function FarmerMap({
         municipality: farmer.municipality,
         address: farmer.address,
         barangay: farmer.barangay,
+        zipCode: donationZipCode,
         fullAddress: true,
         coords,
         contactNumber: farmer.contactNumber,

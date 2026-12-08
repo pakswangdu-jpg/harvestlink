@@ -732,6 +732,7 @@ export default function MessagesPage() {
                 onTyping={notifyTyping}
                 onStoppedTyping={notifyStoppedTyping}
                 initialDraft={initialMessage}
+                speechLanguage={targetLang}
                 suggestedMessages={inquiryProductContext || inquiryDonationContext ? suggestedMessages : []}
                 productContext={['buyer', 'stakeholder'].includes(currentUser.role) ? conversationProductContext : null}
                 onRemoveProductContext={inquiryProductContext

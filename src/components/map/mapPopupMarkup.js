@@ -49,14 +49,15 @@ export function formatFullAddress(address, barangay, municipality, zipCode = '')
     else parts.push(barangayPart);
   }
   if (municipalityPart && !hasPart(municipalityPart)) parts.push(municipalityPart);
-  if (zipPart && !hasPart(zipPart)) parts.push(zipPart);
+  const hasZipPart = zipPart && parts.some((part) => new RegExp(`\\b${zipPart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(part));
+  if (zipPart && !hasZipPart) parts.push(zipPart);
 
   return parts.filter((part, index) => (
     parts.findIndex((candidate) => normalize(candidate) === normalize(part)) === index
   )).join(', ') || 'Location unavailable';
 }
 
-export function getDirectionsUrl({ coords, address, barangay, municipality }) {
+export function getDirectionsUrl({ coords, address, barangay, municipality, zipCode }) {
   const lat = Number(coords?.lat);
   const lng = Number(coords?.lng);
   const hasCoordinates = Number.isFinite(lat)
@@ -66,7 +67,7 @@ export function getDirectionsUrl({ coords, address, barangay, municipality }) {
     && lng >= -180
     && lng <= 180;
 
-  const registeredLocation = [address, barangay, municipality]
+  const registeredLocation = [address, barangay, municipality, zipCode]
     .map((part) => String(part || '').trim())
     .filter((part, index, parts) => part && parts.indexOf(part) === index);
   const destination = hasCoordinates
@@ -104,7 +105,7 @@ export function buildMapPopup({
       .map((part) => String(part || '').trim())
       .find(Boolean) || 'Location unavailable';
   const escapedLocationLabel = escapeAttribute(locationLabel);
-  const directionsUrl = getDirectionsUrl({ coords, address, barangay, municipality });
+  const directionsUrl = getDirectionsUrl({ coords, address, barangay, municipality, zipCode });
   const locationMarkup = directionsUrl
     ? `<a class="map-popup-row map-popup-location map-popup-location-link" href="${escapeAttribute(directionsUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Google Maps" aria-label="Open ${escapedLocationLabel} in Google Maps">${popupIcon('location')}<span class="map-popup-location-text">${escapedLocationLabel}</span></a>`
     : `<span class="map-popup-row map-popup-location map-popup-location-disabled" aria-disabled="true">${popupIcon('location')}<span class="map-popup-location-text">${escapedLocationLabel}</span></span>`;

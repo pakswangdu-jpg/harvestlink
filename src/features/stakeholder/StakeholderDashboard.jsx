@@ -11,6 +11,7 @@ import { getAvailableDonations, getDonationsForStakeholder } from '../../service
 import { formatDate, formatRelativeTime } from '../../utils/formatters';
 import { formatNearbyDistance, getRegisteredCoordinates, sortByRegisteredDistance } from '../../utils/geo';
 import { getMunicipalityCoords } from '../../utils/constants';
+import { formatFullAddressWithZip, formatLocationWithZipCode } from '../../../backend/shared/municipality';
 import { activityTitle, buildDonationFarmers, findNewAvailableDonations, partnerDashboardOverview, requestNextStep, stakeholderPickupDisplayStatus } from './dashboardPresentation';
 import { stakeholderNavItems } from './stakeholderNav';
 import SubmittedDonationReviews from './SubmittedDonationReviews';
@@ -172,7 +173,7 @@ export default function StakeholderDashboard() {
       <section className="stakeholder-section stakeholder-requests-panel"><SectionHeader title="Recent requests" description="Your latest donation activity" actionTo="/stakeholder-requests" actionLabel="View all requests" />
         {myRequests.length ? <RequestList requests={recentRequests} /> : <CompactEmpty icon={ClipboardList} title="No donation requests yet" message="Once you request surplus produce, your pickup schedule will appear here." actionTo="/stakeholder-donations" actionLabel="Browse donations" />}
       </section>
-      {nextPickup ? <section className="stakeholder-section stakeholder-pickup-panel"><SectionHeader title="Next pickup" description="Your nearest upcoming collection" live /><div className="stakeholder-pickup-details"><strong>{nextPickup.productName} &middot; {nextPickup.quantity} {nextPickup.unit}</strong><p>{nextPickup.farmerName}</p><time dateTime={nextPickup.pickupDate}><CalendarClock size={16} aria-hidden="true" />{formatDate(nextPickup.pickupDate)}</time>{nextPickup.location ? <p><MapPin size={15} aria-hidden="true" />{nextPickup.location}</p> : null}<div><Link to="/stakeholder-requests">View pickup <ArrowRight size={14} aria-hidden="true" /></Link><Link to="/farmer-map">Open map</Link></div></div></section> : null}
+      {nextPickup ? <section className="stakeholder-section stakeholder-pickup-panel"><SectionHeader title="Next pickup" description="Your nearest upcoming collection" live /><div className="stakeholder-pickup-details"><strong>{nextPickup.productName} &middot; {nextPickup.quantity} {nextPickup.unit}</strong><p>{nextPickup.farmerName}</p><time dateTime={nextPickup.pickupDate}><CalendarClock size={16} aria-hidden="true" />{formatDate(nextPickup.pickupDate)}</time>{(nextPickup.fullAddress || nextPickup.location) ? <p><MapPin size={15} aria-hidden="true" />{formatLocationWithZipCode(nextPickup.fullAddress || nextPickup.location, nextPickup.zipCode)}</p> : null}<div><Link to="/stakeholder-requests">View pickup <ArrowRight size={14} aria-hidden="true" /></Link><Link to="/farmer-map">Open map</Link></div></div></section> : null}
       <section className="stakeholder-section stakeholder-activity-panel"><SectionHeader title="Recent activity" description="Updates to your donation requests" />
         {latestActivity.length ? <ActivityList items={latestActivity} /> : <CompactEmpty icon={ShoppingBasket} title="No recent activity" message="Updates to your donation requests and pickups will appear here." />}
       </section>
@@ -205,7 +206,12 @@ function SectionHeader({ title, description, actionTo, actionLabel, live = false
 }
 function DonationRow({ donation, farmer }) {
   const distance = Number.isFinite(farmer?.distanceKm) ? formatNearbyDistance(farmer.distanceKm) : null;
-  const location = donation.location || farmer?.municipality || farmer?.address;
+  const zipCode = donation.zipCode || farmer?.zipCode;
+  const location = donation.fullAddress
+    ? formatLocationWithZipCode(donation.fullAddress, zipCode)
+    : (farmer?.address || farmer?.barangay)
+      ? formatFullAddressWithZip(farmer.address, farmer.barangay, farmer.municipality || donation.location, zipCode)
+      : formatLocationWithZipCode(donation.location || farmer?.municipality || '', zipCode);
   return <article className="stakeholder-donation-row">
     <div className="stakeholder-donation-image">{donation.image ? <img src={donation.image} alt="" /> : <PackageOpen aria-hidden="true" />}</div>
     <div className="stakeholder-donation-copy"><strong>{donation.productName}</strong><span>{donation.quantity} {donation.unit} available</span><small>{donation.farmerName}</small><small><MapPin size={13} aria-hidden="true" />{location || 'Location not available'}{distance ? ` / Approx. ${distance}` : ''}</small>{donation.expirationDate ? <small>Available until {formatDate(donation.expirationDate)}</small> : null}</div>

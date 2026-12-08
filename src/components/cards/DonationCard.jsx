@@ -6,6 +6,7 @@ import StatusBadge from '../common/StatusBadge';
 import ProductImageGallery from '../products/ProductImageGallery';
 import { formatDate } from '../../utils/formatters';
 import { getExpiryStatus } from '../../utils/constants';
+import { formatLocationWithZipCode, getMunicipalityZipCode } from '../../../backend/shared/municipality';
 import './DonationCard.css';
 import './ProductQuickView.css';
 
@@ -36,6 +37,11 @@ export default function DonationCard({ donation, actions, variant = 'default', s
     : donation.expirationDate && formatDate(donation.expirationDate);
   const available = donationQuantity(donation.availableQuantity ?? donation.quantity);
   const coverImage = donation.image || donation.imageUrls?.[0];
+  const resolvedZipCode = String(donation.zipCode || '').trim()
+    || getMunicipalityZipCode(donation.municipality, donation.fullAddress, donation.location);
+  const locationLabel = donation.fullAddress
+    ? formatLocationWithZipCode(donation.fullAddress, resolvedZipCode)
+    : formatLocationWithZipCode(donation.location, resolvedZipCode);
 
   return (
     <article id={`donation-${donation.id}`} className={`donation-card${discovery ? ' donation-card-discovery' : ''}`}>
@@ -67,7 +73,7 @@ export default function DonationCard({ donation, actions, variant = 'default', s
           <p>From {donation.farmerName}</p>
         </div>
         <div className="donation-card-meta">
-          <p><MapPin size={16} aria-hidden="true" /><span>{donation.location}</span></p>
+          <p><MapPin size={16} aria-hidden="true" /><span>{locationLabel}</span></p>
           <p><Package size={16} aria-hidden="true" /><span>{available} {donation.unit} available</span></p>
           {expiration ? <p className={discovery && expiryStatus ? `donation-date-${expiryStatus}` : undefined}><CalendarDays size={16} aria-hidden="true" /><span>{discovery ? 'Available until ' : 'Expires: '}{expiration}{discovery && expiryStatus === 'expired' ? ' (Expired)' : ''}</span></p> : null}
           {donation.pickupDate ? <p><CalendarDays size={16} aria-hidden="true" /><span>Pickup: {formatDate(donation.pickupDate)}</span></p> : null}
@@ -105,7 +111,8 @@ export default function DonationCard({ donation, actions, variant = 'default', s
               </section>
             ) : null}
             <dl className="product-quick-view-meta">
-              {donation.location ? <div><dt>Location</dt><dd>{donation.location}</dd></div> : null}
+              {locationLabel ? <div><dt>Location</dt><dd>{locationLabel}</dd></div> : null}
+              {resolvedZipCode ? <div><dt>ZIP code</dt><dd>{resolvedZipCode}</dd></div> : null}
               {expiration ? <div><dt>Available until</dt><dd>{expiration}</dd></div> : null}
             </dl>
           </div>

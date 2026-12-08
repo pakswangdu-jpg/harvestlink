@@ -70,3 +70,29 @@ test('role profile popup shows complete details without a See details button', (
   assert.match(html, /3 active listings/);
   assert.doesNotMatch(html, /See details|data-details-marker-key/);
 });
+
+test('stakeholder donation popup includes specific zip code without duplicating it', () => {
+  const html = buildMapPopup({
+    name: 'DOMS FARM',
+    address: 'Alang-alang, Mandaue, Cebu, Philippines',
+    municipality: 'Mandaue City',
+    zipCode: '6014',
+    coords: { lat: 10.33, lng: 123.95 },
+    precision: 'Registered location',
+    fullAddress: true,
+  });
+
+  assert.match(html, /Alang-alang, Mandaue, Cebu, Philippines, Mandaue City, 6014/);
+
+  const alreadyHasZipHtml = buildMapPopup({
+    name: 'DOMS FARM',
+    address: 'Alang-alang, Mandaue City 6014, Cebu, Philippines',
+    municipality: 'Mandaue City',
+    zipCode: '6014',
+    coords: { lat: 10.33, lng: 123.95 },
+    precision: 'Registered location',
+    fullAddress: true,
+  });
+
+  assert.match(alreadyHasZipHtml, /<span class="map-popup-location-text">Alang-alang, Mandaue City 6014, Cebu, Philippines, Mandaue City<\/span>/);
+});

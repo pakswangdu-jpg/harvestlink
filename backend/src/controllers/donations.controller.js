@@ -10,6 +10,7 @@ import {
   validCoordinatePair,
 } from '../lib/donationArrival.js';
 import { getMunicipalityCoords } from '../utils/constants.js';
+import { formatFullAddressWithZip, formatLocationWithZipCode, getMunicipalityZipCode } from '../../shared/municipality.js';
 import { emitDonationTrackingUpdate } from '../realtime/orderTracking.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -89,6 +90,23 @@ export function serializeDonation(row, extra = {}) {
   const imageUrls = Array.isArray(row.image_urls) && row.image_urls.length
     ? row.image_urls
     : [...new Set([row.image_url, ...(sourceImages || [])].filter(Boolean))].slice(0, 10);
+  const farmerProfile = extra.farmerProfile || null;
+  const restExtra = { ...extra };
+  delete restExtra.farmerProfile;
+  const resolvedZipCode = String(row.zip_code || farmerProfile?.zip_code || '').trim()
+    || getMunicipalityZipCode(farmerProfile?.municipality, farmerProfile?.address, row.location)
+    || null;
+  const hasSpecificProfileAddress = Boolean(
+    String(farmerProfile?.address || '').trim() || String(farmerProfile?.barangay || '').trim(),
+  );
+  const fullAddress = hasSpecificProfileAddress
+    ? formatFullAddressWithZip(
+      farmerProfile?.address,
+      farmerProfile?.barangay,
+      farmerProfile?.municipality || row.location,
+      resolvedZipCode || '',
+    )
+    : formatLocationWithZipCode(row.location || farmerProfile?.municipality || '', resolvedZipCode || '');
   return {
     id: row.id,
     productId: row.product_id,
@@ -98,6 +116,11 @@ export function serializeDonation(row, extra = {}) {
     availableQuantity: Number(row.available_quantity ?? row.quantity),
     claimedQuantity: Number(row.claimed_quantity || 0),
     location: row.location,
+    fullAddress: fullAddress || row.location || '',
+    address: farmerProfile?.address || null,
+    barangay: farmerProfile?.barangay || null,
+    municipality: farmerProfile?.municipality || null,
+    zipCode: resolvedZipCode,
     description: row.description || '',
     image: row.image_url || imageUrls[0] || '',
     imageUrls,
@@ -124,7 +147,7 @@ export function serializeDonation(row, extra = {}) {
     rated: row.rated,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    ...extra,
+    ...restExtra,
   };
 }
 
@@ -162,18 +185,37 @@ function scopedQuery(profile, options) {
   return query;
 }
 
+async function fetchFarmerAddressProfiles(rows) {
+  const farmerIds = [...new Set(rows.map((row) => row.farmer_id).filter(Boolean))];
+  const profilesById = new Map();
+  if (!farmerIds.length) return profilesById;
+  const profileQuery = supabaseAdmin.from('profiles').select('id, address, barangay, municipality, zip_code');
+  if (typeof profileQuery.in !== 'function') return profilesById;
+  const { data, error } = await profileQuery.in('id', farmerIds);
+  if (error || !Array.isArray(data)) return profilesById;
+  data.forEach((item) => {
+    if (item?.id) profilesById.set(String(item.id), item);
+  });
+  return profilesById;
+}
+
 async function attachClaims(rows, profile) {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
+  const farmerProfilesById = await fetchFarmerAddressProfiles(rows);
   let query = supabaseAdmin.from('donation_claims').select('*');
   // Keep older local test doubles and pre-migration development environments
   // readable; the real Supabase builder always exposes `in`.
-  if (typeof query.in !== 'function') return rows.map((row) => serializeDonation(row));
+  if (typeof query.in !== 'function') {
+    return rows.map((row) => serializeDonation(row, { farmerProfile: farmerProfilesById.get(String(row.farmer_id)) }));
+  }
   query = query.in('donation_id', ids);
   if (profile.role === 'stakeholder') query = query.eq('stakeholder_id', profile.id);
   const { data: claims, error } = await query.order('created_at', { ascending: false });
   if (error) {
-    if (['42P01', 'PGRST205'].includes(error.code)) return rows.map((row) => serializeDonation(row));
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return rows.map((row) => serializeDonation(row, { farmerProfile: farmerProfilesById.get(String(row.farmer_id)) }));
+    }
     throw new ApiError(error.message, 400);
   }
   const claimsByDonation = new Map();
@@ -186,6 +228,7 @@ async function attachClaims(rows, profile) {
     .map((row) => {
       const claimRows = claimsByDonation.get(row.id) || [];
       return serializeDonation(row, {
+        farmerProfile: farmerProfilesById.get(String(row.farmer_id)),
         claims: profile.role === 'farmer' ? claimRows : undefined,
         myClaim: profile.role === 'stakeholder' ? claimRows.find((claim) => ['pending', 'scheduled'].includes(claim.status)) || claimRows[0] || null : undefined,
       });
@@ -273,7 +316,14 @@ async function listAdminDonationPage(req, res) {
     checkError(result.error);
     counts[value] = result.count || 0;
   }
-  res.json({ donations: data.map(serializeDonation), total: count || 0, page, pageSize, counts });
+  const farmerProfilesById = await fetchFarmerAddressProfiles(data || []);
+  res.json({
+    donations: (data || []).map((row) => serializeDonation(row, { farmerProfile: farmerProfilesById.get(String(row.farmer_id)) })),
+    total: count || 0,
+    page,
+    pageSize,
+    counts,
+  });
 }
 
 export async function getDonation(req, res) {

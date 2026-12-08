@@ -46,7 +46,7 @@ function MessageFarmerLink({ donation, canMessage }) {
           description: donation.description,
           expirationAt: donation.expirationAt,
           expirationDate: donation.expirationDate,
-          location: donation.location,
+          location: donation.fullAddress || donation.location,
           farmerId: donation.farmerId,
           farmerName: donation.farmerName,
           availableQuantity: Number(donation.availableQuantity ?? donation.quantity),

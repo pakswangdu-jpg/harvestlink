@@ -1,10 +1,15 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Loader2, Package, Paperclip, Send, ShoppingBag, Smile, Store, X,
+  Loader2, Mic, MicOff, Package, Paperclip, Send, ShoppingBag, Smile, Square, Store, X,
 } from 'lucide-react';
 import EmojiPicker from './EmojiPicker';
+import {
+  getSpeechLanguageLabel,
+  mergeDictatedText,
+  useVoiceDictation,
+} from '../../hooks/useVoiceDictation';
 import { formatCurrency } from '../../utils/formatters';
 
 const MAX_ATTACHMENT_MB = 10;
@@ -12,6 +17,7 @@ const MAX_ATTACHMENT_MB = 10;
 export default function MessageInput({
   onSendText, onSendAttachment, replyingTo, onCancelReply, disabled, onTyping, onStoppedTyping,
   initialDraft = '', suggestedMessages = [], productContext = null, onRemoveProductContext,
+  speechLanguage = 'en',
 }) {
   const [draft, setDraft] = useState(initialDraft);
   const [showEmoji, setShowEmoji] = useState(false);
@@ -23,6 +29,23 @@ export default function MessageInput({
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
   const textareaRef = useRef(null);
+
+  const handleVoiceFinalTranscript = useCallback((transcript) => {
+    setError('');
+    setDraft((current) => mergeDictatedText(current, transcript));
+    onTyping?.();
+    textareaRef.current?.focus();
+  }, [onTyping]);
+
+  const handleVoiceError = useCallback((message) => {
+    setError(message);
+  }, []);
+
+  const voice = useVoiceDictation({
+    language: speechLanguage,
+    onFinalTranscript: handleVoiceFinalTranscript,
+    onError: handleVoiceError,
+  });
 
   const pickFile = (file) => {
     if (!file) return;
@@ -43,7 +66,15 @@ export default function MessageInput({
 
   const handleSend = async () => {
     if (isSending) return;
-    const trimmed = draft.trim();
+    let textToSend = draft;
+    if (voice.isListening) {
+      const pendingVoice = voice.interimTranscript;
+      voice.abort();
+      if (pendingVoice) {
+        textToSend = mergeDictatedText(textToSend, pendingVoice);
+      }
+    }
+    const trimmed = textToSend.trim();
     if (!trimmed && !pendingFile) return;
 
     onStoppedTyping?.();
@@ -97,7 +128,7 @@ export default function MessageInput({
     if (file) pickFile(file);
   };
 
-  const canSend = Boolean(draft.trim() || pendingFile) && !isSending;
+  const canSend = Boolean(draft.trim() || voice.interimTranscript.trim() || pendingFile) && !isSending;
 
   return (
     <div
@@ -158,6 +189,39 @@ export default function MessageInput({
           </motion.div>
         ) : null}
       </AnimatePresence>
+
+      {voice.isListening ? (
+        <div
+          className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[var(--red-200)] bg-[var(--red-50)] px-3 py-1.5 text-[12px] text-[var(--red-700)]"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--red-600)]" aria-hidden="true" />
+            <span className="shrink-0 font-semibold">
+              Listening ({getSpeechLanguageLabel(speechLanguage)})…
+            </span>
+            {voice.interimTranscript ? (
+              <span className="truncate italic text-[var(--text-secondary)]">
+                “{voice.interimTranscript}”
+              </span>
+            ) : (
+              <span className="truncate text-[var(--muted)]">Speak now</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              voice.stop();
+              textareaRef.current?.focus();
+            }}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border-0 bg-[var(--red-600)] px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-[var(--red-700)]"
+          >
+            <Square size={10} fill="currentColor" aria-hidden="true" />
+            Stop
+          </button>
+        </div>
+      ) : null}
 
       {error ? <p className="mb-2 text-[12px] text-[var(--red-700)]">{error}</p> : null}
 
@@ -251,6 +315,8 @@ export default function MessageInput({
           <button
             type="button"
             onClick={() => setShowEmoji((open) => !open)}
+            aria-label="Add emoji"
+            title="Add emoji"
             className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--muted)] transition-colors duration-150 hover:bg-[var(--soft)] hover:text-[var(--green-700)]"
           >
             <Smile size={19} />
@@ -270,7 +336,35 @@ export default function MessageInput({
 
         <button
           type="button"
+          onClick={() => {
+            setShowEmoji(false);
+            setError('');
+            voice.toggle();
+          }}
+          disabled={disabled || isSending}
+          aria-label={voice.isListening ? 'Stop voice typing' : 'Start voice typing'}
+          aria-pressed={voice.isListening}
+          title={
+            !voice.supported
+              ? 'Voice typing is not supported in this browser'
+              : voice.isListening
+                ? 'Stop voice typing'
+                : `Voice typing (${getSpeechLanguageLabel(speechLanguage)})`
+          }
+          className={`flex h-9 w-9 items-center justify-center rounded-full border-0 p-0 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+            voice.isListening
+              ? 'bg-[var(--red-100)] text-[var(--red-700)] hover:bg-[var(--red-200)]'
+              : 'bg-transparent text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--green-700)]'
+          }`}
+        >
+          {voice.isListening ? <MicOff size={19} /> : <Mic size={19} />}
+        </button>
+
+        <button
+          type="button"
           onClick={() => fileInputRef.current?.click()}
+          aria-label="Attach file"
+          title="Attach file"
           className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--muted)] transition-colors duration-150 hover:bg-[var(--soft)] hover:text-[var(--green-700)]"
         >
           <Paperclip size={19} />
